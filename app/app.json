@@ -21,9 +21,6 @@
     },
     "android": {
       "package": "com.fitbeacon.app",
-      "blockedPermissions": [
-        "android.permission.ACCESS_COARSE_LOCATION"
-      ],
       "adaptiveIcon": {
         "backgroundColor": "#070A0E",
         "foregroundImage": "./assets/brand/adaptive-icon-foreground-1024.png",
@@ -40,7 +37,7 @@
       [
         "react-native-ble-plx",
         {
-          "neverForLocation": true
+          "neverForLocation": false
         }
       ],
       "expo-video",

@@ -31,7 +31,7 @@ npm run start --workspace @fitbeacon/app
 
 Com USB, `adb reverse tcp:8081 tcp:8081` encaminha Metro. Para usar a API via USB, configure `EXPO_PUBLIC_API_URL` para `http://localhost:3000/api/v1` e execute `adb reverse tcp:3000 tcp:3000`; via Wi-Fi, use o IP LAN do computador. Reinicie Metro após mudanças em variáveis Expo.
 
-O plugin BLE configura `BLUETOOTH_SCAN` com `neverForLocation` e `BLUETOOTH_CONNECT` no Android 12+. Para Android 11 e anteriores, localização precisa é necessária em runtime. Mudança de permissões/plugins requer novo build.
+O plugin BLE (`app.json`, `neverForLocation: false`) declara `BLUETOOTH_SCAN` e `BLUETOOTH_CONNECT` (Android 12+) e as permissões de localização sem limite de versão. A marca `neverForLocation` foi removida porque, no Android 12+, ela faz o sistema filtrar beacons (iBeacon). Em runtime o app pede localização precisa (junto com a aproximada, exigência do Android 12+) em TODAS as versões, mais `BLUETOOTH_SCAN` e `BLUETOOTH_CONNECT` no Android 12+, e exige o serviço de localização ligado. O FitBeacon não coleta nem envia a localização do aluno. Mudança de permissões/plugins requer novo build.
 
 ## Variáveis
 
@@ -73,7 +73,9 @@ Organização do código:
 
 O parser valida anúncio de fabricante Apple (`4C 00`), tipo iBeacon `02 15`, UUID, Major, Minor e TX Power assinado. O beacon identifica equipamento pela combinação UUID/Major/Minor cadastrada para a academia.
 
-Parâmetros padrão de `src/beacon/config.ts`: janela mediana 5, EMA alpha 0,3; entrada após três confirmações acima de `-70 dBm`; saída abaixo de `-78 dBm`; troca se outro beacon tiver vantagem de `6 dB` sustentada por `2 s`; perda de sinal após `15 s`. O limiar de duração é 20 s somente para sessão sem nenhuma série. A fonte inclui overrides, mas o runtime atual cria a máquina com seus padrões; não prometa ajuste por aparelho sem integrar e testar os overrides.
+Parâmetros padrão de `src/beacon/config.ts`: janela mediana 5, EMA alpha 0,3; entrada após três confirmações acima de `-70 dBm`; saída abaixo de `-78 dBm`; troca se outro beacon tiver vantagem de `6 dB` sustentada por `2 s`; perda de sinal após `10 s`. O limiar de duração é 20 s somente para sessão sem nenhuma série. Os limiares de entrada e saída de cada equipamento (painel, Equipamentos > editar) são carregados após o login e aplicados pela máquina (`src/beacon/equipmentThresholds.ts` e `createBeaconMachine.ts`); sem valores válidos (saída menor que entrada), vale o padrão. Os demais parâmetros (tempo sem sinal, duração mínima) são globais.
+
+O scan BLE é único para o app inteiro (`src/beacon/BleScanHub.ts`): um `BleManager`, um scan em baixa latência e vários ouvintes (runtime do aluno e Diagnóstico), com limite de 4 inícios de scan por 30 s (o Android ignora mais que isso em silêncio). O Diagnóstico tem o alternador "Mostrar iBeacons de qualquer UUID" para achar UUID divergente.
 
 O provider Mock emite leituras apenas quando acionado. No runtime, ele depende de modo desenvolvedor e controle Mock ativos; o app abre o Mock ocioso. `EXPO_PUBLIC_BEACON_PROVIDER` inicializa a seleção da tela de diagnóstico, não o runtime.
 

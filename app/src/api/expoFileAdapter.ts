@@ -1,5 +1,7 @@
 export type ExpoFileSystemContract<TFile> = {
   documentUri: string | null | undefined;
+  /** Causa real de o diretório não ter sido resolvido (aparece no Diagnóstico). */
+  documentUnavailableReason?: string;
   createFile: (name: string) => TFile;
   exists: (file: TFile) => boolean;
   readText: (file: TFile) => Promise<string>;
@@ -26,7 +28,11 @@ export function createExpoFileAdapter<TFile>(
   const files = () => {
     const documentUri = fileSystem.documentUri?.trim();
     if (!documentUri) {
-      throw new Error('O diretório de documentos do Expo FileSystem está indisponível.');
+      throw new Error(
+        fileSystem.documentUnavailableReason
+          ? `O diretório de documentos do Expo FileSystem está indisponível: ${fileSystem.documentUnavailableReason}`
+          : 'O diretório de documentos do Expo FileSystem está indisponível.',
+      );
     }
     return {
       primary: fileSystem.createFile('fitbeacon-sessions-v1.json'),

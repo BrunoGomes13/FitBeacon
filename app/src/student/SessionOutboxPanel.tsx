@@ -116,7 +116,7 @@ export function SessionOutboxPanel({ ownerId, consent }: SessionOutboxPanelProps
           </View>
         ))}
         {actionMessage ? (
-          <Text accessibilityRole="status" style={{ color: theme.colors.secondary }}>
+          <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.secondary }}>
             {actionMessage}
           </Text>
         ) : null}

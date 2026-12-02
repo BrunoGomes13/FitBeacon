@@ -8,7 +8,7 @@ export const DEFAULT_BEACON_THRESHOLDS = {
   entryConfirmations: 3,
   switchMarginDb: 6,
   switchDelayMs: 2_000,
-  noSignalTimeoutMs: 15_000,
+  noSignalTimeoutMs: 10_000,
   minimumSessionDurationMs: 20_000,
 } as const;
 

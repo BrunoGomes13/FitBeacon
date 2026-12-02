@@ -128,19 +128,20 @@ test('does not start a session for a brief signal flicker', () => {
   assert.equal(machine.getSnapshot().activeBeaconKey, null);
 });
 
-test('ends a session after fifteen seconds without signal', () => {
+test('ends a session after ten seconds without signal', () => {
   const machine = createMachine();
   enter(machine, 3, -65, 1_000);
+  machine.update(reading(3, -65, 8_000));
   machine.update(reading(3, -65, 16_000));
 
-  assert.equal(machine.tick(30_999).some((event) => event.type === 'session-end'), false);
+  assert.equal(machine.tick(25_999).some((event) => event.type === 'session-end'), false);
 
-  const events = machine.tick(31_000);
+  const events = machine.tick(26_000);
   const ended = events.find((event) => event.type === 'session-end');
 
   assert.equal(ended?.type, 'session-end');
   assert.equal(ended?.session.reason, 'signal-lost');
-  assert.equal(ended?.session.endedAt, 31_000);
+  assert.equal(ended?.session.endedAt, 26_000);
   assert.equal(machine.getSnapshot().activeBeaconKey, null);
 });
 
@@ -186,6 +187,7 @@ test('ticks without further readings and ends exactly at the signal timeout', ()
   const machine = createMachine();
   enter(machine, 3, -65, 1_000);
   machine.update(reading(3, -65, 7_000));
+  machine.update(reading(3, -65, 12_000));
 
   assert.deepEqual(machine.tick(21_999), []);
 
@@ -202,6 +204,7 @@ test('discards a session one millisecond short of the minimum duration', () => {
   const machine = createMachine();
   enter(machine, 3, -65, 1_000);
   machine.update(reading(3, -65, 6_999));
+  machine.update(reading(3, -65, 11_999));
 
   const events = machine.tick(21_999);
   const discarded = events.find((event) => event.type === 'session-discarded');

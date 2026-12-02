@@ -1,4 +1,4 @@
-import type { BeaconAdvertisement } from './types';
+import type { BeaconAdvertisement, BeaconIdentity } from './types';
 
 const APPLE_COMPANY_ID_LOW_BYTE = 0x4c;
 const APPLE_COMPANY_ID_HIGH_BYTE = 0x00;
@@ -66,6 +66,34 @@ export function normalizeBeaconUuid(value: string): string | null {
     compact.slice(16, 20),
     compact.slice(20),
   ].join('-');
+}
+
+export function getBeaconIdentityKey(
+  beacon: Pick<BeaconIdentity, 'uuid' | 'major' | 'minor'>,
+): string | null {
+  const uuid = normalizeBeaconUuid(beacon.uuid);
+
+  if (
+    !uuid ||
+    !Number.isInteger(beacon.major) ||
+    beacon.major < 0 ||
+    beacon.major > 65_535 ||
+    !Number.isInteger(beacon.minor) ||
+    beacon.minor < 0 ||
+    beacon.minor > 65_535
+  ) {
+    return null;
+  }
+
+  return `${uuid}:${beacon.major}:${beacon.minor}`;
+}
+
+export function isRegisteredBeacon(
+  beacon: Pick<BeaconIdentity, 'uuid' | 'major' | 'minor'>,
+  registeredBeaconKeys: ReadonlySet<string>,
+): boolean {
+  const key = getBeaconIdentityKey(beacon);
+  return key !== null && registeredBeaconKeys.has(key);
 }
 
 export function parseIBeaconManufacturerData(

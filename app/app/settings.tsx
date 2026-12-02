@@ -236,7 +236,7 @@ export default function SettingsScreen() {
               variant="secondary"
             />
             {syncFeedback ? (
-              <Text accessibilityRole="status" style={{ color: theme.colors.secondary }}>
+              <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.secondary }}>
                 {syncFeedback}
               </Text>
             ) : null}

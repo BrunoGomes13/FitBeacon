@@ -68,7 +68,7 @@ Teste automatizado com API simulada não valida conexão MongoDB real, leitura B
 | 9 | Finalizar treino pelo botão | Uma sessão com séries é salva localmente e aparece no Histórico; navega ao Início uma vez. |
 | 10 | Iniciar outra sessão e simular afastamento | O mesmo fluxo de conclusão salva séries e não mostra erro técnico. |
 | 11 | Com treino ativo, usar voltar da tela | Retorna normalmente e preserva rascunho; Início oferece Retomar/Finalizar. |
-| 12 | Afastar Mock e esperar o timeout de perda de sinal | Após 15 s sem sinal, conclui pelo fluxo comum; sem série, aplica mínimo de 20 s. |
+| 12 | Afastar Mock e esperar o timeout de perda de sinal | Após 10 s sem sinal, conclui pelo fluxo comum; sem série, aplica mínimo de 20 s. |
 | 13 | Concluir uma sessão com série em menos de 20 s | A sessão é mantida; regra temporal só descarta sessão sem série. |
 | 14 | Verificar Histórico e detalhe de treino com exercícios diferentes | Sessões/séries mostram equipamento, área e nomes dos exercícios correspondentes. |
 | 15 | Trocar tema e validar mapas, cartões e logos | Cores e logos acompanham tema; texto/controles permanecem legíveis. |

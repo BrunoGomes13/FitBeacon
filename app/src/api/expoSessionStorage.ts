@@ -69,9 +69,12 @@ export function getSessionStorage(): SessionOutboxStorage {
   if (storage) return storage;
 
   let documentUri: string | undefined;
+  let documentUnavailableReason: string | undefined;
   try {
     documentUri = Paths.document.uri;
+    if (!documentUri) documentUnavailableReason = 'Paths.document.uri veio vazio';
   } catch (error) {
+    documentUnavailableReason = `${error instanceof Error ? error.name : 'UnknownError'}: ${safeErrorMessage(error)}`;
     storageStatus = {
       ...storageStatus,
       lastError: {
@@ -84,6 +87,7 @@ export function getSessionStorage(): SessionOutboxStorage {
   }
   const fileAdapter = createExpoFileAdapter({
     documentUri,
+    documentUnavailableReason,
     createFile: (name) => new File(Paths.document, name),
     exists: (file) => file.exists,
     readText: (file) => file.text(),

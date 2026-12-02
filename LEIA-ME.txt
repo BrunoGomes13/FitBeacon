@@ -1,0 +1,27 @@
+FitBeacon - correcoes (iBeacon real, crash do accessibilityRole, armazenamento, limiares)
+
+COMO APLICAR (escolha um):
+A) Copiar por cima: extraia este zip e copie a pasta FitBeacon/ por cima do seu projeto
+   (mesmos caminhos). Os arquivos listados abaixo substituem os seus.
+B) Patch: na raiz do projeto (repositorio git):  git apply --whitespace=nowarn fitbeacon-correcoes.patch
+
+DEPOIS DE APLICAR (precisa de NOVO BUILD, pois o app.json/manifest mudou):
+  npm run android --workspace @fitbeacon/app
+  adb reverse tcp:3000 tcp:3000
+  adb reverse tcp:8081 tcp:8081
+  npm run start --workspace @fitbeacon/app -- --clear --localhost
+
+ARQUIVOS ALTERADOS (21)
+  app/app.json ........................ neverForLocation=false; removido blockedPermissions (localizacao aproximada)
+  app/src/beacon/permissions.ts ....... localizacao precisa em todas as versoes, pedido unico, abrir configuracoes de localizacao
+  app/src/beacon/BleScanHub.ts ........ NOVO: um BleManager e um scan para o app todo (limite de 4 inicios/30 s)
+  app/src/beacon/RealBeaconProvider.ts  usa o hub; opcao "qualquer UUID"
+  app/src/beacon/equipmentThresholds.ts + createBeaconMachine.ts  NOVOS: limiares RSSI por equipamento (painel) aplicados
+  app/src/beacon/config.ts ............ perda de sinal 15 s -> 10 s
+  app/app/settings.tsx e app/src/student/SessionOutboxPanel.tsx  accessibilityRole="status" -> accessibilityLiveRegion="polite" (CRASH)
+  app/app/diagnostics.tsx ............. alternador de UUID, botao de localizacao, limiares por equipamento
+  app/src/student/StudentBeaconRuntime.tsx  limiares por equipamento
+  app/src/api/expoFileAdapter.ts e expoSessionStorage.ts  mostram a causa real da falha do diretorio de documentos
+  app/tests/*  (5 arquivos: 3 novos, 2 ajustados) | README.md, app/README.md, docs/TESTES.md
+
+VERIFICACAO: typecheck OK, eslint OK, 94/94 testes do app.

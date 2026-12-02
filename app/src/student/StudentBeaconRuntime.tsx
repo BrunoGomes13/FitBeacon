@@ -12,7 +12,7 @@ import * as Haptics from 'expo-haptics';
 import { useQueryClient } from '@tanstack/react-query';
 import { AppState, Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { fetchEquipmentByBeacon, recordTrainingSession } from '../api/services';
+import { fetchEquipmentByBeacon, fetchGymEquipment, recordTrainingSession } from '../api/services';
 import type { Equipment } from '../api/schemas';
 import { getSessionStorage } from '../api/expoSessionStorage';
 import { useSessionOutbox } from '../api/useSessionOutbox';
@@ -23,9 +23,12 @@ import type {
   BeaconSnapshot,
   MockScenario,
 } from '../beacon/types';
-import { BeaconStateMachine, DEFAULT_BEACON_THRESHOLDS } from '../beacon/BeaconStateMachine';
+import { DEFAULT_BEACON_THRESHOLDS } from '../beacon/BeaconStateMachine';
+import { createBeaconMachine } from '../beacon/createBeaconMachine';
+import { equipmentThresholds } from '../beacon/equipmentThresholds';
 import { MockBeaconProvider } from '../beacon/MockBeaconProvider';
 import { RealBeaconProvider } from '../beacon/RealBeaconProvider';
+import { getBeaconIdentityKey } from '../beacon/ibeacon';
 import { requestBeaconPermissions } from '../beacon/permissions';
 import { SessionConclusionController } from './SessionConclusionController';
 import { createWorkoutStart } from './workoutPresentation';
@@ -131,7 +134,7 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
   const [lastWorkoutConclusion, setLastWorkoutConclusion] =
     useState<WorkoutConclusionDiagnostic | null>(null);
   const providerRef = useRef<BeaconProvider | null>(null);
-  const machineRef = useRef(new BeaconStateMachine());
+  const machineRef = useRef(createBeaconMachine());
   const processEventsRef = useRef<(events: BeaconEvent[]) => void>(() => {});
   const syncTickerRef = useRef<() => void>(() => {});
   const syncScannerRef = useRef<() => void>(() => {});
@@ -168,6 +171,24 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
     pathnameRef.current = pathname;
     syncScannerRef.current();
   }, [pathname]);
+
+  useEffect(() => {
+    if (!hasHydrated || !user) return;
+    let cancelled = false;
+    void queryClientFromProvider
+      .fetchQuery({
+        queryKey: ['gym-equipment-thresholds'],
+        queryFn: fetchGymEquipment,
+        staleTime: 60_000,
+      })
+      .then((equipments) => {
+        if (!cancelled) equipmentThresholds.setFromEquipments(equipments);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [hasHydrated, queryClientFromProvider, user]);
 
   useEffect(() => {
     if (!hasHydrated || !outbox || trackingConsent) return;
@@ -207,8 +228,8 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
     }
 
     let cancelled = false;
-    const machine = new BeaconStateMachine();
-    const provider: BeaconProvider = isMock
+    const machine = createBeaconMachine();
+    let provider: BeaconProvider = isMock
       ? new MockBeaconProvider(mockBeacon)
       : new RealBeaconProvider();
     machineRef.current = machine;
@@ -650,6 +671,23 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
             permission.message ?? 'As permissões de Bluetooth foram negadas.',
           );
         }
+
+        const equipments = await queryClientFromProvider.fetchQuery({
+          queryKey: ['gym-equipment-thresholds'],
+          queryFn: fetchGymEquipment,
+          staleTime: 60_000,
+        });
+        equipmentThresholds.setFromEquipments(equipments);
+        equipmentByKey.current.clear();
+        for (const equipment of equipments) {
+          const key = getBeaconIdentityKey(equipment.beacon);
+          if (key) equipmentByKey.current.set(key, equipment);
+        }
+        provider = new RealBeaconProvider({
+          expectedUuid: null,
+          knownBeacons: equipments.map(({ beacon }) => beacon),
+        });
+        providerRef.current = provider;
       }
 
       await provider.start(

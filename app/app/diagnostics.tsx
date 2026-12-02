@@ -1,20 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
   BottomSheet,
   Button,
   Card,
-  EmptyState,
   ErrorState,
   Skeleton,
   Toast,
 } from '../src/components';
-import { BeaconStateMachine } from '../src/beacon/BeaconStateMachine';
-import { DEFAULT_BEACON_THRESHOLDS, getGymBeaconUuid } from '../src/beacon/config';
+import { createBeaconMachine } from '../src/beacon/createBeaconMachine';
+import { fetchGymEquipment } from '../src/api/services';
+import { DEFAULT_BEACON_THRESHOLDS } from '../src/beacon/config';
 import { MockBeaconProvider } from '../src/beacon/MockBeaconProvider';
 import { RealBeaconProvider } from '../src/beacon/RealBeaconProvider';
-import { openAppSettings, requestBeaconPermissions } from '../src/beacon/permissions';
+import {
+  openAppSettings,
+  openLocationSettings,
+  requestBeaconPermissions,
+} from '../src/beacon/permissions';
 import type {
   BeaconEvent,
   BeaconPermissionSnapshot,
@@ -24,13 +28,6 @@ import type {
   MockScenario,
 } from '../src/beacon/types';
 import { useTheme } from '../src/theme/ThemeProvider';
-import { useStudentBeacon } from '../src/student/StudentBeaconRuntime';
-import {
-  getSessionStorageStatus,
-  subscribeSessionStorageStatus,
-  testSessionStorage,
-  type StorageProbeResult,
-} from '../src/api/expoSessionStorage';
 
 type ProviderMode = 'mock' | 'real';
 
@@ -81,19 +78,10 @@ function stateLabel(state: BeaconSnapshot['nearby'][number]['state']): string {
   }
 }
 
-function getDisplayedGymUuid(): string {
-  try {
-    return getGymBeaconUuid();
-  } catch {
-    return 'UUID inválido na configuração';
-  }
-}
-
 export default function BeaconDiagnosticsScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const runtime = useStudentBeacon();
-  const machineRef = useRef(new BeaconStateMachine());
+  const machineRef = useRef(createBeaconMachine());
   const providerRef = useRef<BeaconProvider | null>(null);
   const [providerMode, setProviderMode] = useState<ProviderMode>(
     process.env.EXPO_PUBLIC_BEACON_PROVIDER === 'real' ? 'real' : 'mock',
@@ -119,17 +107,13 @@ export default function BeaconDiagnosticsScreen() {
   }>({ key: '', value: initialSnapshot });
   const [attemptedKey, setAttemptedKey] = useState('');
   const [retryCount, setRetryCount] = useState(0);
+  const [anyUuid, setAnyUuid] = useState(false);
   const [toastEntry, setToastEntry] = useState<{
     key: string;
     value: string | null;
   }>({ key: '', value: null });
   const [showInfo, setShowInfo] = useState(false);
-  const [storageProbe, setStorageProbe] = useState<{
-    loading: boolean;
-    results: StorageProbeResult[];
-  }>({ loading: false, results: [] });
-  const [storageStatus, setStorageStatus] = useState(getSessionStorageStatus);
-  const attemptKey = `${providerMode}:${retryCount}`;
+  const attemptKey = `${providerMode}:${anyUuid ? 'any' : 'gym'}:${retryCount}`;
   const attemptKeyRef = useRef(attemptKey);
   const providerState =
     providerStateEntry.key === attemptKey
@@ -148,13 +132,11 @@ export default function BeaconDiagnosticsScreen() {
   const toastMessage = toastEntry.key === attemptKey ? toastEntry.value : null;
   const isLoading = attemptedKey !== attemptKey;
 
-  useEffect(() => subscribeSessionStorageStatus(setStorageStatus), []);
-
   useEffect(() => {
     let cancelled = false;
     let provider: BeaconProvider | null = null;
     attemptKeyRef.current = attemptKey;
-    machineRef.current = new BeaconStateMachine();
+    machineRef.current = createBeaconMachine();
 
     const showEvents = (events: BeaconEvent[]): void => {
       const message = messageFromEvents(events);
@@ -195,7 +177,6 @@ export default function BeaconDiagnosticsScreen() {
 
           if (
             Platform.OS === 'android' &&
-            Number(Platform.Version) <= 30 &&
             permissionResult.locationServicesEnabled === false
           ) {
             onProviderState({
@@ -208,8 +189,17 @@ export default function BeaconDiagnosticsScreen() {
           }
         }
 
-        provider =
-          providerMode === 'mock' ? new MockBeaconProvider() : new RealBeaconProvider();
+        if (providerMode === 'mock') {
+          provider = new MockBeaconProvider();
+        } else {
+          const equipments = anyUuid ? null : await fetchGymEquipment();
+          provider = new RealBeaconProvider({
+            expectedUuid: anyUuid ? null : undefined,
+            ...(equipments
+              ? { knownBeacons: equipments.map(({ beacon }) => beacon) }
+              : {}),
+          });
+        }
         providerRef.current = provider;
 
         await provider.start((reading) => {
@@ -254,7 +244,7 @@ export default function BeaconDiagnosticsScreen() {
         });
       }
     };
-  }, [attemptKey, providerMode, retryCount]);
+  }, [anyUuid, attemptKey, providerMode, retryCount]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -304,42 +294,6 @@ export default function BeaconDiagnosticsScreen() {
         : 'Aguardando';
   const errorMessage =
     providerState.status === 'error' ? providerState.message : permission.message;
-  const copyConclusion = async (): Promise<void> => {
-    const diagnostic = runtime.lastWorkoutConclusion;
-    if (!diagnostic) return;
-    const text = JSON.stringify(diagnostic, null, 2);
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      await navigator.clipboard.writeText(text);
-      setToastEntry({ key: attemptKey, value: 'Última conclusão copiada.' });
-      return;
-    }
-    await Share.share({ message: text, title: 'Última conclusão de treino' });
-    setToastEntry({ key: attemptKey, value: 'Use a opção Copiar para copiar o diagnóstico.' });
-  };
-  const runStorageProbe = async (): Promise<void> => {
-    setStorageProbe({ loading: true, results: [] });
-    try {
-      setStorageProbe({ loading: false, results: await testSessionStorage() });
-    } catch (error) {
-      setStorageProbe({
-        loading: false,
-        results: [
-          {
-            sizeKb: 0,
-            ok: false,
-            destination: storageStatus.destination,
-            error: {
-              stage: 'storage-probe',
-              name: error instanceof Error ? error.name : 'UnknownError',
-              message: error instanceof Error ? error.message : 'Erro desconhecido.',
-            },
-            quarantine: storageStatus.quarantined,
-          },
-        ],
-      });
-    }
-  };
-
   return (
     <ScrollView
       contentContainerStyle={{
@@ -383,92 +337,9 @@ export default function BeaconDiagnosticsScreen() {
             lineHeight: theme.typography.lineHeight.md,
           }}
         >
-          Modo desenvolvedor · UUID da academia: {getDisplayedGymUuid()}
+          Modo desenvolvedor ·{' '}
+          {anyUuid ? 'filtro de UUID desativado' : 'beacons cadastrados na academia'}
         </Text>
-
-        <Card>
-          <Text
-            style={{
-              color: theme.colors.text,
-              fontFamily: theme.typography.fontFamily.semiBold,
-              fontSize: theme.typography.fontSize.lg,
-            }}
-          >
-            Última conclusão de treino
-          </Text>
-          {runtime.lastWorkoutConclusion ? (
-            <>
-              <Text style={{ color: theme.colors.secondary }}>
-                Resultado: {runtime.lastWorkoutConclusion.result}
-              </Text>
-              <Text style={{ color: theme.colors.secondary }}>
-                Etapa: {runtime.lastWorkoutConclusion.failedStage ?? 'nenhuma'}
-              </Text>
-              <Text style={{ color: theme.colors.secondary }}>
-                Código: {runtime.lastWorkoutConclusion.code ?? '—'}
-              </Text>
-              <Text style={{ color: theme.colors.secondary }}>
-                Motivo: {runtime.lastWorkoutConclusion.reason ?? 'Sem falhas.'}
-              </Text>
-              <Text style={{ color: theme.colors.secondary }}>
-                Exceção: {runtime.lastWorkoutConclusion.errorName ?? '—'}
-              </Text>
-              <Text style={{ color: theme.colors.secondary }}>
-                Mensagem: {runtime.lastWorkoutConclusion.errorMessage ?? '—'}
-              </Text>
-              <Button
-                accessibilityLabel="Copiar diagnóstico da última conclusão"
-                label="Copiar"
-                onPress={() => {
-                  void copyConclusion().catch(() => {
-                    setToastEntry({
-                      key: attemptKey,
-                      value: 'Não foi possível copiar o diagnóstico.',
-                    });
-                  });
-                }}
-                variant="secondary"
-              />
-            </>
-          ) : (
-            <Text style={{ color: theme.colors.secondary }}>
-              Ainda não há conclusão registrada neste aparelho.
-            </Text>
-          )}
-        </Card>
-
-        <Card>
-          <Text style={{ color: theme.colors.text, fontFamily: theme.typography.fontFamily.semiBold }}>
-            Armazenamento local
-          </Text>
-          <Text style={{ color: theme.colors.secondary }}>
-          Destino atual: {storageStatus.destination}
-          </Text>
-          {storageStatus.lastError ? (
-            <Text style={{ color: theme.colors.secondary }}>
-            Última falha: {storageStatus.lastError.stage} ·{' '}
-            {storageStatus.lastError.name}: {storageStatus.lastError.message}
-            </Text>
-          ) : null}
-          {storageStatus.quarantined ? (
-            <Text             style={{ color: theme.colors.warning }}>
-            Arquivo inválido isolado: {storageStatus.quarantined.reason}
-            </Text>
-          ) : null}
-          <Button
-            accessibilityLabel="Testar armazenamento local com arquivos de tamanhos diferentes"
-            label={storageProbe.loading ? 'Testando armazenamento…' : 'Testar armazenamento'}
-            onPress={() => void runStorageProbe()}
-            disabled={storageProbe.loading}
-            variant="secondary"
-          />
-          {storageProbe.results.map((result) => (
-            <Text key={result.sizeKb} style={{ color: result.ok ? theme.colors.success : theme.colors.error }}>
-              {result.sizeKb ? `${result.sizeKb} KB` : 'Armazenamento'}: {result.ok ? '✅' : '❌'}{' '}
-              {result.error ? `${result.error.stage} · ${result.error.name}: ${result.error.message}` : result.destination}
-            </Text>
-          ))}
-        </Card>
 
         <Card>
           <Text
@@ -495,6 +366,14 @@ export default function BeaconDiagnosticsScreen() {
               variant={providerMode === 'real' ? 'primary' : 'secondary'}
             />
           </View>
+          {providerMode === 'real' ? (
+            <Button
+              accessibilityLabel="Alternar entre mostrar só o UUID da academia ou iBeacons de qualquer UUID"
+              label={anyUuid ? 'Mostrando iBeacons de qualquer UUID' : 'Mostrar iBeacons de qualquer UUID'}
+              onPress={() => setAnyUuid((current) => !current)}
+              variant={anyUuid ? 'primary' : 'secondary'}
+            />
+          ) : null}
           <Text
             style={{
               color: theme.colors.secondary,
@@ -548,6 +427,21 @@ export default function BeaconDiagnosticsScreen() {
               retryLabel="Tentar novamente"
               title="Não foi possível buscar beacons"
             />
+            {permission.locationServicesEnabled === false ? (
+              <Button
+                accessibilityLabel="Abrir as configurações de localização do Android"
+                label="Ligar a localização do Android"
+                onPress={() => {
+                  void openLocationSettings().catch(() => {
+                    setToastEntry({
+                      key: attemptKey,
+                      value: 'Abra as configurações rápidas e ligue a Localização.',
+                    });
+                  });
+                }}
+                variant="secondary"
+              />
+            ) : null}
             {permission.status === 'denied-permanently' ? (
               <Button
                 accessibilityLabel="Abrir configurações do aplicativo"
@@ -569,22 +463,6 @@ export default function BeaconDiagnosticsScreen() {
                 variant="secondary"
               />
             ) : null}
-          </Card>
-        ) : null}
-
-        {!isLoading &&
-        providerState.status !== 'error' &&
-        snapshot.nearby.length === 0 ? (
-          <Card>
-            <EmptyState
-              accessibilityLabel="Nenhum beacon encontrado"
-              description={
-                providerMode === 'mock'
-                  ? 'A simulação enviará leituras automaticamente. Use os botões para testar outras situações.'
-                  : 'Aproxime-se de um beacon iBeacon configurado para esta academia.'
-              }
-              title="Nenhum beacon por perto"
-            />
           </Card>
         ) : null}
 
