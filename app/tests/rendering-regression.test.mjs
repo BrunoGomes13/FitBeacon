@@ -122,6 +122,7 @@ const mockModules = {
     Text,
     Pressable,
     Image: element('img'),
+      Linking: { openURL: async () => {} },
     AppState: { addEventListener: () => ({ remove() {} }) },
   },
   'expo-router': {
@@ -177,6 +178,7 @@ const mockModules = {
   '../src/student/workoutPresentation': {
     getWorkoutRoute: () => '/workout',
   },
+  '../src/student/videoPresentation': loadTranspiled('../src/student/videoPresentation.ts', {}),
   '../src/student/workoutClock': loadTranspiled('../src/student/workoutClock.ts', {}),
   '../src/student/StudentBeaconRuntime': {
     useStudentBeacon: () => ({

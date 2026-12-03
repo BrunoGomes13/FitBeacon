@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image, Linking, Pressable, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, ChevronRight, Settings2 } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
@@ -22,6 +22,7 @@ import { useAppStore } from '../src/state/store';
 import { useStudentBeacon } from '../src/student/StudentBeaconRuntime';
 import { getWorkoutRoute } from '../src/student/workoutPresentation';
 import { useTheme } from '../src/theme/ThemeProvider';
+import { isDirectVideoSource, isHttpVideoLink } from '../src/student/videoPresentation';
 
 type EquipmentTab = 'adjustments' | 'execution';
 
@@ -38,78 +39,107 @@ function MediaPreview({
   videoUrl?: string;
 }) {
   const theme = useTheme();
-  const player = useVideoPlayer(videoUrl ?? null, (videoPlayer) => {
-    if (videoUrl) {
+  const [videoOpenFailed, setVideoOpenFailed] = useState(false);
+  const directVideoUrl = isDirectVideoSource(videoUrl) ? videoUrl : null;
+  const player = useVideoPlayer(directVideoUrl, (videoPlayer) => {
+    if (directVideoUrl) {
       videoPlayer.loop = true;
       videoPlayer.muted = true;
       videoPlayer.play();
     }
   });
+  const openVideo = async (): Promise<void> => {
+    if (!isHttpVideoLink(videoUrl)) {
+      setVideoOpenFailed(true);
+      return;
+    }
 
-  if (videoUrl) {
-    return (
-      <VideoView
-        accessibilityLabel="Vídeo de demonstração em loop"
-        contentFit="cover"
-        nativeControls
-        player={player}
-        style={{
-          backgroundColor: theme.colors.elevated,
-          borderRadius: theme.radius.lg,
-          height: 220,
-          width: '100%',
-        }}
-      />
-    );
-  }
-
-  if (imageUrl) {
-    return (
-      <Image
-        accessibilityLabel="Imagem ilustrativa do exercício"
-        source={{ uri: imageUrl }}
-        style={{
-          backgroundColor: theme.colors.elevated,
-          borderRadius: theme.radius.lg,
-          height: 220,
-          width: '100%',
-        }}
-      />
-    );
-  }
+    try {
+      await Linking.openURL(videoUrl);
+      setVideoOpenFailed(false);
+    } catch {
+      setVideoOpenFailed(true);
+    }
+  };
 
   return (
-    <View
-      style={{
-        alignItems: 'center',
-        backgroundColor: theme.colors.elevated,
-        borderColor: theme.colors.border,
-        borderRadius: theme.radius.lg,
-        borderWidth: theme.sizes.border,
-        height: 220,
-        justifyContent: 'center',
-      }}
-    >
-      <Text
-        style={{
-          color: theme.colors.primary,
-          fontFamily: theme.typography.fontFamily.bold,
-          fontSize: theme.typography.fontSize['3xl'],
-          lineHeight: theme.typography.lineHeight['3xl'],
-        }}
-      >
-        FIT
-      </Text>
-      <Text
-        style={{
-          color: theme.colors.secondary,
-          fontFamily: theme.typography.fontFamily.regular,
-          fontSize: theme.typography.fontSize.xs,
-          lineHeight: theme.typography.lineHeight.sm,
-        }}
-      >
-        Guia visual do movimento
-      </Text>
+    <View style={{ gap: theme.spacing.sm }}>
+      {directVideoUrl ? (
+        <VideoView
+          accessibilityLabel="Vídeo de demonstração"
+          contentFit="contain"
+          nativeControls
+          player={player}
+          style={{
+            backgroundColor: theme.colors.elevated,
+            borderRadius: theme.radius.lg,
+            height: 220,
+            width: '100%',
+          }}
+        />
+      ) : imageUrl ? (
+        <Image
+          accessibilityLabel="Imagem ilustrativa do exercício"
+          source={{ uri: imageUrl }}
+          style={{
+            backgroundColor: theme.colors.elevated,
+            borderRadius: theme.radius.lg,
+            height: 220,
+            width: '100%',
+          }}
+        />
+      ) : (
+        <View
+          style={{
+            alignItems: 'center',
+            backgroundColor: theme.colors.elevated,
+            borderColor: theme.colors.border,
+            borderRadius: theme.radius.lg,
+            borderWidth: theme.sizes.border,
+            height: 220,
+            justifyContent: 'center',
+          }}
+        >
+          <Text
+            style={{
+              color: theme.colors.primary,
+              fontFamily: theme.typography.fontFamily.bold,
+              fontSize: theme.typography.fontSize['3xl'],
+              lineHeight: theme.typography.lineHeight['3xl'],
+            }}
+          >
+            FIT
+          </Text>
+          <Text
+            style={{
+              color: theme.colors.secondary,
+              fontFamily: theme.typography.fontFamily.regular,
+              fontSize: theme.typography.fontSize.xs,
+              lineHeight: theme.typography.lineHeight.sm,
+            }}
+          >
+            Guia visual do movimento
+          </Text>
+        </View>
+      )}
+      {isHttpVideoLink(videoUrl) ? (
+        <Button
+          accessibilityLabel="Abrir vídeo do exercício"
+          label="Abrir vídeo"
+          onPress={() => void openVideo()}
+          variant="secondary"
+        />
+      ) : null}
+      {videoOpenFailed ? (
+        <Toast
+          accessibilityLabel="Falha ao abrir vídeo"
+          message="Não foi possível abrir o link do vídeo. Confira a URL e tente novamente."
+          onAction={() => void openVideo()}
+          actionLabel="Tentar novamente"
+          tone="error"
+          visible
+        />
+      ) : null}
     </View>
   );
 }

@@ -31,6 +31,7 @@ import { RealBeaconProvider } from '../beacon/RealBeaconProvider';
 import { getBeaconIdentityKey } from '../beacon/ibeacon';
 import { requestBeaconPermissions } from '../beacon/permissions';
 import { SessionConclusionController } from './SessionConclusionController';
+import { shouldNavigateToDetectedEquipment } from './beaconNavigation';
 import { createWorkoutStart } from './workoutPresentation';
 import { getWorkoutElapsedSeconds } from './workoutClock';
 import {
@@ -330,9 +331,31 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
     const ensureEquipment = (
       beacon: BeaconIdentity,
     ): Promise<Awaited<ReturnType<typeof fetchEquipmentByBeacon>>> => {
+      const publishDetectedEquipment = (
+        equipment: Awaited<ReturnType<typeof fetchEquipmentByBeacon>>,
+      ): void => {
+        const currentDetectedEquipment = useAppStore.getState().detectedEquipment;
+        const shouldNavigate = shouldNavigateToDetectedEquipment({
+          pathname: pathnameRef.current,
+          currentEquipmentId: currentDetectedEquipment?._id,
+          nextEquipmentId: equipment._id,
+          lastOpenedBeaconKey: lastOpenedEquipmentKey.current,
+          beaconKey: beacon.key,
+        });
+
+        useAppStore.getState().setDetectedEquipment(equipment);
+
+        if (shouldNavigate) {
+          lastOpenedEquipmentKey.current = beacon.key;
+          router.push(
+            `/equipment?equipmentId=${encodeURIComponent(equipment._id)}&uuid=${encodeURIComponent(beacon.uuid)}&major=${beacon.major}&minor=${beacon.minor}`,
+          );
+        }
+      };
       const cached = equipmentByKey.current.get(beacon.key);
 
       if (cached) {
+        publishDetectedEquipment(cached);
         return Promise.resolve(cached);
       }
 
@@ -356,19 +379,7 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
       return request.then((equipment) => {
         equipmentByKey.current.set(beacon.key, equipment);
         equipmentPromiseByKey.current.delete(beacon.key);
-
-        useAppStore.getState().setDetectedEquipment(equipment);
-
-        if (
-          !cancelled &&
-          lastOpenedEquipmentKey.current !== beacon.key &&
-          !pathnameRef.current.startsWith('/equipment')
-        ) {
-          lastOpenedEquipmentKey.current = beacon.key;
-          router.push(
-            `/equipment?equipmentId=${encodeURIComponent(equipment._id)}&uuid=${encodeURIComponent(beacon.uuid)}&major=${beacon.major}&minor=${beacon.minor}`,
-          );
-        }
+        if (!cancelled) publishDetectedEquipment(equipment);
 
         return equipment;
       });
