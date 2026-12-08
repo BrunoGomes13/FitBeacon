@@ -367,19 +367,6 @@ Os scripts abaixo estão definidos em `api/package.json`:
 | `npm run purge-demo-data --workspace @fitbeacon/api` | Simula contagens e remoções sem apagar por padrão. |
 | `npm run purge-demo-data --workspace @fitbeacon/api -- --confirm` | Confirma a exclusão de documentos de sessão/série marcados como demo; operação destrutiva. |
 
-Não há scripts isolados de linha de comando para posições ou vínculo de exercícios. Posições são mantidas no CRUD/mapa do painel e exercícios são associados no formulário de equipamento. O salvamento em lote usa uma rota `PUT` cuja declaração e suporte CORS precisam ser revisados; consulte [a limitação documentada da API](./api/README.md#limitações-conhecidas).
-
-## Solução de problemas
-
-O guia completo cobre DNS SRV do MongoDB, caminhos longos CMake/Ninja, ADB, USB reverse, rede universitária, CORS, limite de login, sessões descartadas, tela vermelha do Metro e Dev Client: [docs/SOLUCAO_DE_PROBLEMAS.md](./docs/SOLUCAO_DE_PROBLEMAS.md).
-
-## Limitações e próximos passos
-
-- A API ainda não fornece exportação/exclusão automatizada dos próprios dados do aluno.
-- O tuning de RSSI tem overrides de configuração, mas o runtime do scanner usa a máquina de estados com os padrões atuais; a integração desses overrides deve ser confirmada antes de anunciar calibração efetiva por equipamento.
-- O endpoint de posições em lote apresenta ressalvas de registro e CORS descritas na documentação da API.
-- As capturas finais de telas do app ainda precisam ser adicionadas em `docs/img/`.
-
 ## Contribuição, licença e autoria
 
 Antes de enviar mudanças, rode typecheck, lint e testes dos workspaces afetados; preserve testes/asserções existentes e não inclua arquivos `.env`, segredos, dados de aluno ou dumps do banco. Use commits curtos e descritivos no padrão `<tipo>: <resumo>` (por exemplo, `docs: atualizar guia do app`).
