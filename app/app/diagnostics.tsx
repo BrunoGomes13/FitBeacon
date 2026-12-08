@@ -192,12 +192,17 @@ export default function BeaconDiagnosticsScreen() {
         if (providerMode === 'mock') {
           provider = new MockBeaconProvider();
         } else {
-          const equipments = anyUuid ? null : await fetchGymEquipment();
+          let catalogBeacons: readonly { uuid: string; major: number; minor: number }[] | undefined;
+          if (!anyUuid) {
+            void fetchGymEquipment()
+              .then((equipments) => {
+                catalogBeacons = equipments.map(({ beacon }) => beacon);
+              })
+              .catch(() => undefined);
+          }
           provider = new RealBeaconProvider({
             expectedUuid: anyUuid ? null : undefined,
-            ...(equipments
-              ? { knownBeacons: equipments.map(({ beacon }) => beacon) }
-              : {}),
+            knownBeacons: () => catalogBeacons,
           });
         }
         providerRef.current = provider;
@@ -317,6 +322,12 @@ export default function BeaconDiagnosticsScreen() {
           label="Voltar à galeria"
           onPress={() => router.back()}
           variant="ghost"
+        />
+        <Button
+          accessibilityLabel="Abrir o teste de Bluetooth passo a passo"
+          label="Teste de Bluetooth (passo a passo)"
+          onPress={() => router.push('/bluetooth-test')}
+          variant="secondary"
         />
         <Text
           accessibilityRole="header"

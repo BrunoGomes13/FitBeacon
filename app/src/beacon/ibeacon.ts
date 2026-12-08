@@ -142,3 +142,18 @@ export function parseIBeaconManufacturerData(
     txPower,
   };
 }
+
+/** Primeiros bytes (em hexadecimal) dos dados do fabricante, para diagnóstico na tela. */
+export function manufacturerHexPrefix(
+  manufacturerData: string | null | undefined,
+  maxBytes = 10,
+): string | null {
+  if (!manufacturerData) return null;
+
+  const bytes = decodeBase64(manufacturerData);
+  if (!bytes || bytes.length === 0) return null;
+
+  return Array.from(bytes.slice(0, maxBytes), (byte) => byte.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase();
+}

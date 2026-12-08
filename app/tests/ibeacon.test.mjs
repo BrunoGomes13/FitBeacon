@@ -5,6 +5,7 @@ import {
   getBeaconIdentityKey,
   isRegisteredBeacon,
   parseIBeaconManufacturerData,
+  manufacturerHexPrefix,
 } from '../src/beacon/ibeacon.ts';
 
 const sampleHex = '4C000215B9407F30F5F8466EAFF925556B57FE6D00010003C5';
@@ -79,4 +80,11 @@ test('lê o quadro do beacon real do projeto (UUID FDA50693..., Major 10011, Min
     txPower: -55,
   });
   assert.equal(parseIBeaconManufacturerData(toBase64(hex), 'FDA50693A4E24FB1AFCFC6EB07647825')?.major, 10011);
+});
+
+test('manufacturerHexPrefix mostra os primeiros bytes em hexadecimal', () => {
+  const hex = '4C000215FDA50693A4E24FB1AFCFC6EB07647825271B4CB9C9';
+  assert.equal(manufacturerHexPrefix(toBase64(hex), 6), '4C000215FDA5');
+  assert.equal(manufacturerHexPrefix(null), null);
+  assert.equal(manufacturerHexPrefix('***'), null);
 });

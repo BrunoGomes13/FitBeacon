@@ -55,7 +55,8 @@
         {
           "style": "dark"
         }
-      ]
+      ],
+      "./plugins/withBeaconManifest.cjs"
     ]
   }
 }

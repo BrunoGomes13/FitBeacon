@@ -45,12 +45,13 @@
   },
   "scripts": {
     "start": "expo start --dev-client",
-    "android": "expo run:android --device",
+    "android": "node scripts/check-android-manifest.mjs --fix && expo run:android --device",
     "ios": "expo run:ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "check:manifest": "node scripts/check-android-manifest.mjs"
   },
   "private": true
 }

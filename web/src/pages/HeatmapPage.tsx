@@ -15,7 +15,6 @@ export function HeatmapPage() {
   const [period, setPeriod] = useState(defaultPeriod);
   const [areaId, setAreaId] = useState('');
   const [equipmentId, setEquipmentId] = useState('');
-  const [includeDemo, setIncludeDemo] = useState(false);
   const [origin, setOrigin] = useState<'' | 'beacon' | 'manual'>('');
   const areas = useQuery({ queryKey: ['admin', 'areas'], queryFn: () => apiFetch<ListResult<Area>>('/admin/areas?limit=100') });
   const equipment = useQuery({ queryKey: ['admin', 'equipment'], queryFn: () => apiFetch<ListResult<Equipment>>('/admin/equipment?limit=100') });
@@ -25,10 +24,9 @@ export function HeatmapPage() {
   });
   if (areaId) params.set('areaId', areaId);
   if (equipmentId) params.set('equipmentId', equipmentId);
-  if (includeDemo) params.set('includeDemo', 'true');
   if (origin) params.set('origin', origin);
   const query = useQuery({
-    queryKey: ['reports', 'heatmap', period.from, period.to, areaId, equipmentId, includeDemo, origin],
+    queryKey: ['reports', 'heatmap', period.from, period.to, areaId, equipmentId, origin],
     queryFn: () => apiFetch<HeatmapResult>(`/reports/heatmap?${params}`),
   });
 
@@ -50,8 +48,6 @@ export function HeatmapPage() {
           </select>
         </FormField>
         <ReportDataFilters
-          includeDemo={includeDemo}
-          setIncludeDemo={setIncludeDemo}
           origin={origin}
           setOrigin={setOrigin}
         />

@@ -24,7 +24,7 @@ export function createWorkoutStart(
 
   const nowAt = now();
   const resumedAt = new Date(nowAt).toISOString();
-  const startedAt = new Date(beaconSession?.startedAt ?? nowAt).toISOString();
+  const startedAt = new Date(nowAt).toISOString();
   return {
     clientSessionId: beaconSession?.clientSessionId ?? createClientSessionId(),
     equipment,
@@ -38,6 +38,13 @@ export function createWorkoutStart(
     exerciseIndex,
     sets: [],
   };
+}
+
+export function shouldConcludeStartedWorkout(
+  activeWorkoutClientSessionId: string | null,
+  beaconSessionClientSessionId: string,
+): boolean {
+  return activeWorkoutClientSessionId === beaconSessionClientSessionId;
 }
 
 export function getWorkoutRoute(

@@ -5,12 +5,14 @@ import { BeaconStateMachine } from '../src/beacon/BeaconStateMachine.ts';
 import { MockBeaconProvider } from '../src/beacon/MockBeaconProvider.ts';
 import { SessionConclusionController } from '../src/student/SessionConclusionController.ts';
 import {
+  getDetectedEquipmentRoute,
   getEquipmentRoute,
   shouldShowNearbyEquipmentBanner,
 } from '../src/student/homePresentation.ts';
 import {
   createWorkoutStart,
   getWorkoutRoute,
+  shouldConcludeStartedWorkout,
 } from '../src/student/workoutPresentation.ts';
 
 const equipment = {
@@ -37,6 +39,18 @@ test('exibe o banner somente após detectar equipamento e abre o detalhe correto
   assert.equal(
     getEquipmentRoute(equipment),
     '/equipment?equipmentId=equipment-id&uuid=b6f2d3b0-2a7c-4c52-8e90-02bd52100001&major=12&minor=34',
+  );
+});
+
+test('beacon abre o equipamento já no primeiro exercício vinculado e na aba de execução', () => {
+  const withExercises = {
+    ...equipment,
+    exerciseIds: [{ _id: 'exercise-first' }, { _id: 'exercise-second' }],
+  };
+
+  assert.equal(
+    getDetectedEquipmentRoute(withExercises),
+    '/equipment?equipmentId=equipment-id&uuid=b6f2d3b0-2a7c-4c52-8e90-02bd52100001&major=12&minor=34&exerciseId=exercise-first&tab=execution',
   );
 });
 
@@ -87,9 +101,23 @@ test('treino inicia o exercício escolhido e mantém identidade, origem e série
     null,
     { clientSessionId: 'beacon-session', startedAt: 1_000 },
     () => 'unused-session',
+    () => 30_000,
   );
   assert.equal(beaconWorkout.origin, 'beacon');
   assert.equal(beaconWorkout.clientSessionId, 'beacon-session');
+  assert.equal(beaconWorkout.startedAt, new Date(30_000).toISOString());
+});
+
+test('aproximar do beacon não conclui sessão; só a sessão de um treino iniciado pode ser salva', () => {
+  assert.equal(shouldConcludeStartedWorkout(null, 'nearby-beacon-session'), false);
+  assert.equal(
+    shouldConcludeStartedWorkout('another-workout-session', 'nearby-beacon-session'),
+    false,
+  );
+  assert.equal(
+    shouldConcludeStartedWorkout('started-workout-session', 'started-workout-session'),
+    true,
+  );
 });
 
 test('calcula progresso real semanal e mensal a partir do histórico', () => {

@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { ChevronRight, Dumbbell, Timer } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { Button, Card, EmptyState, ErrorState, Skeleton, Tabs } from '../src/components';
+import { Card, EmptyState, ErrorState, Skeleton, Tabs } from '../src/components';
 import { ScreenContainer } from '../src/components/ScreenContainer';
 import { ScreenHeader } from '../src/components/ScreenHeader';
 import { StudentTabBar } from '../src/components/StudentTabBar';
@@ -69,12 +69,6 @@ export default function HistoryScreen() {
           eyebrow="FITBEACON · EVOLUÇÃO"
           subtitle="Seus aparelhos, séries e tempo de treino."
           title="Histórico"
-        />
-        <Button
-          accessibilityLabel="Abrir relatórios pessoais de uso"
-          label="Relatórios de uso"
-          onPress={() => router.push('/reports')}
-          variant="secondary"
         />
         <Tabs
           accessibilityLabel="Seção do histórico"

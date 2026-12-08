@@ -12,6 +12,12 @@ export class SessionConclusionController {
     this.activeSessionIds.add(clientSessionId);
   }
 
+  cancel(clientSessionId: string): void {
+    if (!this.pending.has(clientSessionId)) {
+      this.activeSessionIds.delete(clientSessionId);
+    }
+  }
+
   conclude(clientSessionId: string, finalize: () => void | Promise<void>): boolean | Promise<boolean> {
     const pending = this.pending.get(clientSessionId);
     if (pending) return pending;

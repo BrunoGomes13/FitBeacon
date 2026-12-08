@@ -19,7 +19,6 @@ function rangeQuery(period: { from: string; to: string }, filters: Omit<ReportFi
   });
   if (filters.areaId) params.set('areaId', filters.areaId);
   if (filters.equipmentId) params.set('equipmentId', filters.equipmentId);
-  if (filters.includeDemo) params.set('includeDemo', 'true');
   if (filters.origin) params.set('origin', filters.origin);
   return params.toString();
 }
@@ -29,7 +28,6 @@ export function ReportsPage() {
   const [period, setPeriod] = useState(defaultPeriod);
   const [areaId, setAreaId] = useState('');
   const [equipmentId, setEquipmentId] = useState('');
-  const [includeDemo, setIncludeDemo] = useState(false);
   const [origin, setOrigin] = useState<'' | 'beacon' | 'manual'>('');
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -39,7 +37,6 @@ export function ReportsPage() {
     to: period.to,
     ...(areaId ? { areaId } : {}),
     ...(equipmentId ? { equipmentId } : {}),
-    ...(includeDemo ? { includeDemo } : {}),
     ...(origin ? { origin } : {}),
   };
   const params = rangeQuery(period, filters);
@@ -50,11 +47,10 @@ export function ReportsPage() {
     queryFn: () => apiFetch<UsageResult>(`/reports/usage?${params}`),
   });
   const summary = useQuery({
-    queryKey: ['reports', 'summary', period.from, period.to, includeDemo, origin],
+    queryKey: ['reports', 'summary', period.from, period.to, origin],
     queryFn: () => apiFetch<ReportSummary>(`/reports/summary?${new URLSearchParams({
       from: period.from,
       to: period.to,
-      ...(includeDemo ? { includeDemo: 'true' } : {}),
       ...(origin ? { origin } : {}),
     })}`),
   });
@@ -111,8 +107,6 @@ export function ReportsPage() {
           </select>
         </FormField>
         <ReportDataFilters
-          includeDemo={includeDemo}
-          setIncludeDemo={setIncludeDemo}
           origin={origin}
           setOrigin={setOrigin}
         />

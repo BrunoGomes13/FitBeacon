@@ -149,6 +149,8 @@ export default function EquipmentScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{
     equipmentId?: string;
+    exerciseId?: string;
+    tab?: string;
     uuid?: string;
     major?: string;
     minor?: string;
@@ -159,7 +161,9 @@ export default function EquipmentScreen() {
     (state) => state.activeWorkout?.equipment._id === equipmentId,
   );
   const beaconRuntime = useStudentBeacon();
-  const [activeTab, setActiveTab] = useState<EquipmentTab>('adjustments');
+  const [activeTab, setActiveTab] = useState<EquipmentTab>(
+    params.tab === 'execution' ? 'execution' : 'adjustments',
+  );
   const [selectedExerciseIndex, setSelectedExerciseIndex] = useState(0);
   const [sessionMessage, setSessionMessage] = useState<string | null>(null);
   const parsedBeacon = useMemo(
@@ -197,6 +201,22 @@ export default function EquipmentScreen() {
     enabled: Boolean(user && (equipmentId || parsedBeacon.success)),
   });
   const equipment = equipmentQuery.data;
+  useEffect(() => {
+    if (!equipment) return;
+    if (typeof params.exerciseId === 'string') {
+      const selectedIndex = equipment.exerciseIds.findIndex(
+        (item) => item._id === params.exerciseId,
+      );
+      if (selectedIndex >= 0) {
+        setSelectedExerciseIndex(selectedIndex);
+        setActiveTab('execution');
+        return;
+      }
+    }
+
+    setSelectedExerciseIndex(0);
+    setActiveTab(params.tab === 'execution' ? 'execution' : 'adjustments');
+  }, [equipment, params.exerciseId, params.tab]);
   const exercise = equipment?.exerciseIds[selectedExerciseIndex];
   const goBack = (): void => {
     router.back();
@@ -431,10 +451,6 @@ export default function EquipmentScreen() {
                     ))}
                   </View>
                 ) : null}
-                <MediaPreview
-                  imageUrl={exercise.media.imageUrl}
-                  videoUrl={exercise.media.videoUrl}
-                />
               </Card>
             ) : null}
             {exercise ? (

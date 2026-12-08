@@ -26,13 +26,15 @@ import type {
 import { DEFAULT_BEACON_THRESHOLDS } from '../beacon/BeaconStateMachine';
 import { createBeaconMachine } from '../beacon/createBeaconMachine';
 import { equipmentThresholds } from '../beacon/equipmentThresholds';
-import { MockBeaconProvider } from '../beacon/MockBeaconProvider';
 import { RealBeaconProvider } from '../beacon/RealBeaconProvider';
 import { getBeaconIdentityKey } from '../beacon/ibeacon';
 import { requestBeaconPermissions } from '../beacon/permissions';
 import { SessionConclusionController } from './SessionConclusionController';
-import { shouldNavigateToDetectedEquipment } from './beaconNavigation';
-import { createWorkoutStart } from './workoutPresentation';
+import { getDetectedEquipmentRoute } from './homePresentation';
+import {
+  createWorkoutStart,
+  shouldConcludeStartedWorkout,
+} from './workoutPresentation';
 import { getWorkoutElapsedSeconds } from './workoutClock';
 import {
   WorkoutCompletionService,
@@ -123,10 +125,7 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
   const hasHydrated = useAppStore((state) => state.hasHydrated);
   const trackingConsent = useAppStore((state) => state.trackingConsent);
   const { outbox, sync: syncOutbox } = useSessionOutbox(user?.id);
-  const developerMode = useAppStore((state) => state.developerMode);
-  const useMockBeacons = useAppStore((state) => state.useMockBeacons);
-  const mockBeacon = useAppStore((state) => state.mockBeacon);
-  const isMock = developerMode && useMockBeacons;
+  const isMock = false;
   const [status, setStatus] = useState<RuntimeStatus>('idle');
   const [message, setMessage] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState(emptySnapshot);
@@ -215,24 +214,26 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
     };
   }, [hasHydrated, outbox, syncOutbox, trackingConsent, user]);
 
+  // Consentimento desligado: apaga o rascunho salvo (revogação). Só isso: detectar o beacon e
+  // abrir o equipamento NÃO dependem do consentimento; ele vale apenas para REGISTRAR o treino
+  // (o serviço de conclusão recebe trackingConsent e não grava sem ele).
   useEffect(() => {
-    if (!hasHydrated || !user || !trackingConsent) {
-      if (hasHydrated && user && !trackingConsent) {
-        useAppStore.getState().clearWorkout();
-        void new WorkoutDraftRepository(getSessionStorage())
-          .remove(user.id)
-          .catch((error: unknown) => {
-            console.error('Não foi possível limpar o rascunho após a revogação do consentimento.', error);
-          });
-      }
-      return;
-    }
+    if (!hasHydrated || !user || trackingConsent) return;
+    useAppStore.getState().clearWorkout();
+    void new WorkoutDraftRepository(getSessionStorage())
+      .remove(user.id)
+      .catch((error: unknown) => {
+        console.error('Não foi possível limpar o rascunho após a revogação do consentimento.', error);
+      });
+  }, [hasHydrated, trackingConsent, user]);
+
+  useEffect(() => {
+    if (!hasHydrated || !user) return;
 
     let cancelled = false;
     const machine = createBeaconMachine();
-    let provider: BeaconProvider = isMock
-      ? new MockBeaconProvider(mockBeacon)
-      : new RealBeaconProvider();
+    let catalogBeacons: readonly { uuid: string; major: number; minor: number }[] | undefined;
+    let provider: BeaconProvider = new RealBeaconProvider();
     machineRef.current = machine;
     providerRef.current = provider;
     const conclusionController = new SessionConclusionController(() => {
@@ -334,22 +335,19 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
       const publishDetectedEquipment = (
         equipment: Awaited<ReturnType<typeof fetchEquipmentByBeacon>>,
       ): void => {
-        const currentDetectedEquipment = useAppStore.getState().detectedEquipment;
-        const shouldNavigate = shouldNavigateToDetectedEquipment({
-          pathname: pathnameRef.current,
-          currentEquipmentId: currentDetectedEquipment?._id,
-          nextEquipmentId: equipment._id,
-          lastOpenedBeaconKey: lastOpenedEquipmentKey.current,
-          beaconKey: beacon.key,
-        });
+        if (cancelled) return;
 
         useAppStore.getState().setDetectedEquipment(equipment);
-
-        if (shouldNavigate) {
+        const activeWorkout = useAppStore.getState().activeWorkout;
+        const canOpenDetectedWorkout =
+          pathnameRef.current === '/home' || pathnameRef.current === '/equipment';
+        if (
+          !activeWorkout &&
+          canOpenDetectedWorkout &&
+          lastOpenedEquipmentKey.current !== beacon.key
+        ) {
           lastOpenedEquipmentKey.current = beacon.key;
-          router.push(
-            `/equipment?equipmentId=${encodeURIComponent(equipment._id)}&uuid=${encodeURIComponent(beacon.uuid)}&major=${beacon.major}&minor=${beacon.minor}`,
-          );
+          router.push(getDetectedEquipmentRoute(equipment));
         }
       };
       const cached = equipmentByKey.current.get(beacon.key);
@@ -379,7 +377,7 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
       return request.then((equipment) => {
         equipmentByKey.current.set(beacon.key, equipment);
         equipmentPromiseByKey.current.delete(beacon.key);
-        if (!cancelled) publishDetectedEquipment(equipment);
+        publishDetectedEquipment(equipment);
 
         return equipment;
       });
@@ -416,6 +414,7 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
         createClientSessionId,
       );
       useAppStore.getState().startWorkout(activeWorkout);
+      conclusionController.begin(activeWorkout.clientSessionId);
       try {
         await drafts.save({
           ownerId: user.id,
@@ -430,6 +429,7 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
         });
       } catch (error) {
         useAppStore.getState().clearWorkout();
+        conclusionController.cancel(activeWorkout.clientSessionId);
         throw error;
       }
     };
@@ -438,43 +438,39 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
     const concludeMeta = (meta: SessionMeta, endedAt: number): Promise<void> => {
       const existing = conclusionPromises.current.get(meta.clientSessionId);
       if (existing) return existing;
+      const activeWorkout = useAppStore.getState().activeWorkout;
+      if (
+        !shouldConcludeStartedWorkout(
+          activeWorkout?.clientSessionId ?? null,
+          meta.clientSessionId,
+        )
+      ) {
+        sessionByKey.current.delete(meta.beacon.key);
+        return Promise.resolve();
+      }
       if (!completionService) {
         return Promise.reject(new Error('Não foi possível acessar a fila local de treinos.'));
       }
 
       const result = conclusionController.conclude(meta.clientSessionId, async () => {
         const currentWorkout = useAppStore.getState().activeWorkout;
-        const equipment =
-          currentWorkout?.clientSessionId === meta.clientSessionId
-            ? currentWorkout.equipment
-            : await ensureEquipment(meta.beacon);
-        const workout = useAppStore.getState().activeWorkout;
+        if (
+          !currentWorkout ||
+          !shouldConcludeStartedWorkout(currentWorkout.clientSessionId, meta.clientSessionId)
+        ) {
+          return;
+        }
+        const workout = currentWorkout;
         const draft: WorkoutDraftInput = {
           ownerId: user.id,
           clientSessionId: meta.clientSessionId,
-          equipment,
-          origin: workout?.clientSessionId === meta.clientSessionId
-            ? workout.origin
-            : 'beacon',
-          exerciseId: workout?.clientSessionId === meta.clientSessionId
-            ? workout.exerciseId
-            : equipment.exerciseIds[0]?._id,
-          startedAt:
-            workout?.clientSessionId === meta.clientSessionId
-              ? workout.startedAt
-              : new Date(meta.startedAt).toISOString(),
-          elapsedSeconds:
-            workout?.clientSessionId === meta.clientSessionId
-              ? getWorkoutElapsedSeconds(workout, endedAt)
-              : Math.max(0, Math.floor((endedAt - meta.startedAt) / 1_000)),
-          exerciseIndex:
-            workout?.clientSessionId === meta.clientSessionId
-              ? workout.exerciseIndex
-              : 0,
-          sets:
-            workout?.clientSessionId === meta.clientSessionId
-              ? workout.sets
-              : [],
+          equipment: workout.equipment,
+          origin: workout.origin,
+          exerciseId: workout.exerciseId,
+          startedAt: workout.startedAt,
+          elapsedSeconds: getWorkoutElapsedSeconds(workout, endedAt),
+          exerciseIndex: workout.exerciseIndex,
+          sets: workout.sets,
         };
         const completion = await completionService.complete(
           draft,
@@ -488,7 +484,10 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
         failedSessionRef.current = null;
         setSessionFeedback({
           tone: completion.status === 'saved' ? 'success' : 'info',
-          message: completion.message,
+          message:
+            completion.status === 'saved'
+              ? 'Treino encerrado e salvo com sucesso.'
+              : completion.message,
         });
         try {
           setLastWorkoutConclusion(await drafts.loadDiagnostic());
@@ -587,7 +586,6 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
             beacon: event.beacon,
           };
           sessionByKey.current.set(event.beacon.key, meta);
-          conclusionController.begin(meta.clientSessionId);
           setExitSimulated(false);
         } else if (event.type === 'zone-enter') {
           if (Platform.OS !== 'web') {
@@ -666,40 +664,42 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
       !cancelled &&
       recoveryReady &&
       appState === 'active' &&
-      (isScannerScreen(pathnameRef.current) ||
-        (pathnameRef.current === '/settings' && developerMode && isMock));
+      isScannerScreen(pathnameRef.current);
 
     const startScanner = async (): Promise<void> => {
-      if (!isMock) {
-        const permission = await requestBeaconPermissions();
+      const permission = await requestBeaconPermissions();
 
-        if (!shouldScan()) {
-          return;
-        }
+      if (!shouldScan()) {
+        return;
+      }
 
-        if (permission.status !== 'granted' || permission.message) {
-          throw new Error(
-            permission.message ?? 'As permissões de Bluetooth foram negadas.',
-          );
-        }
+      if (permission.status !== 'granted' || permission.message) {
+        throw new Error(
+          permission.message ?? 'As permissões de Bluetooth foram negadas.',
+        );
+      }
 
-        const equipments = await queryClientFromProvider.fetchQuery({
+      // O Bluetooth começa antes da resposta da API; o catálogo passa a filtrar anúncios
+      // assim que carrega. Sem catálogo, vale o UUID da academia configurado no app.
+      provider = new RealBeaconProvider({ knownBeacons: () => catalogBeacons });
+      providerRef.current = provider;
+      void queryClientFromProvider
+        .fetchQuery({
           queryKey: ['gym-equipment-thresholds'],
           queryFn: fetchGymEquipment,
           staleTime: 60_000,
-        });
-        equipmentThresholds.setFromEquipments(equipments);
-        equipmentByKey.current.clear();
-        for (const equipment of equipments) {
-          const key = getBeaconIdentityKey(equipment.beacon);
-          if (key) equipmentByKey.current.set(key, equipment);
-        }
-        provider = new RealBeaconProvider({
-          expectedUuid: null,
-          knownBeacons: equipments.map(({ beacon }) => beacon),
-        });
-        providerRef.current = provider;
-      }
+        })
+        .then((equipments) => {
+          if (cancelled) return;
+          equipmentThresholds.setFromEquipments(equipments);
+          equipmentByKey.current.clear();
+          for (const equipment of equipments) {
+            const key = getBeaconIdentityKey(equipment.beacon);
+            if (key) equipmentByKey.current.set(key, equipment);
+          }
+          catalogBeacons = equipments.map(({ beacon }) => beacon);
+        })
+        .catch(() => undefined);
 
       await provider.start(
         (reading) => {
@@ -891,9 +891,6 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
     };
   }, [
     hasHydrated,
-    developerMode,
-    isMock,
-    mockBeacon,
     queryClientFromProvider,
     router,
     outbox,
@@ -904,17 +901,9 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
 
   const contextValue = useMemo<StudentBeaconState>(
     () => ({
-      status:
-        !hasHydrated || !user
-          ? 'idle'
-          : !trackingConsent
-            ? 'consent-required'
-            : status === 'idle'
-              ? 'loading'
-              : status,
-      message: !hasHydrated || !user || !trackingConsent ? null : message,
-      snapshot:
-        !hasHydrated || !user || !trackingConsent ? emptySnapshot : snapshot,
+      status: !hasHydrated || !user ? 'idle' : status === 'idle' ? 'loading' : status,
+      message: !hasHydrated || !user ? null : message,
+      snapshot: !hasHydrated || !user ? emptySnapshot : snapshot,
       isMock,
       simulate: (scenario) => {
         if (scenario === 'exit' && isMock) {
@@ -1034,7 +1023,6 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
       snapshot,
       sessionFeedback,
       status,
-      trackingConsent,
       user,
     ],
   );

@@ -8,9 +8,7 @@ import { ArrowLeft, Check, Pause, Play, Radio } from 'lucide-react-native';
 import {
   Button,
   Card,
-  EmptyState,
   ErrorState,
-  Toast,
 } from '../src/components';
 import { AppTextInput } from '../src/components/AppTextInput';
 import { ScreenContainer } from '../src/components/ScreenContainer';
@@ -61,7 +59,6 @@ export default function WorkoutScreen() {
   const [restSeconds, setRestSeconds] = useState<number | null>(null);
   const [localSaveFailed, setLocalSaveFailed] = useState(false);
   const [finishSaveFailed, setFinishSaveFailed] = useState(false);
-  const [sessionMessage, setSessionMessage] = useState<string | null>(null);
   const routeEquipmentId = typeof params.equipmentId === 'string' ? params.equipmentId : null;
   const routeExerciseId = typeof params.exerciseId === 'string' ? params.exerciseId : null;
   const routeExercise =
@@ -149,12 +146,6 @@ export default function WorkoutScreen() {
     return () => clearTimeout(timer);
   }, [restSeconds]);
 
-  useEffect(() => {
-    if (!sessionMessage) return;
-    const timer = setTimeout(() => setSessionMessage(null), 2_000);
-    return () => clearTimeout(timer);
-  }, [sessionMessage]);
-
   const onSubmitSet = form.handleSubmit(async (values) => {
     if (!workout || !exercise || currentSets.length >= recommendedSets) return;
     addWorkoutSet({
@@ -166,7 +157,6 @@ export default function WorkoutScreen() {
     try {
       await beacon.checkpointWorkout();
       setLocalSaveFailed(false);
-      setSessionMessage('set-registered');
     } catch {
       setLocalSaveFailed(true);
       return;
@@ -195,17 +185,7 @@ export default function WorkoutScreen() {
     localSaveFailed || beacon.sessionFeedback?.retryKind !== undefined;
 
   if (!workout) {
-    return (
-      <View style={{ backgroundColor: theme.colors.background, flex: 1 }}>
-        <ScreenContainer>
-          <EmptyState
-            accessibilityLabel="Nenhum treino em andamento"
-            description="Aproxime-se de um aparelho para iniciar uma sessão."
-            title="Não há treino ativo"
-          />
-        </ScreenContainer>
-      </View>
-    );
+    return null;
   }
 
   if (!exercise) {
@@ -555,11 +535,6 @@ export default function WorkoutScreen() {
               variant="secondary"
             />
           ) : null}
-          <Toast
-            accessibilityLabel="Aviso do treino"
-            message="Série registrada."
-            visible={sessionMessage === 'set-registered'}
-          />
           {showLocalRetry ? (
             <Button
               accessibilityLabel="Tentar salvar o treino novamente"

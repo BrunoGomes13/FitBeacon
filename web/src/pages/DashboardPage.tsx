@@ -26,9 +26,8 @@ export function dashboardKpis(summary: ReportSummary): Kpi[] {
   ];
 }
 
-function queryString(from: string, to: string, includeDemo: boolean, origin: '' | 'beacon' | 'manual'): string {
+function queryString(from: string, to: string, origin: '' | 'beacon' | 'manual'): string {
   const params = new URLSearchParams({ from, to });
-  if (includeDemo) params.set('includeDemo', 'true');
   if (origin) params.set('origin', origin);
   return params.toString();
 }
@@ -55,11 +54,10 @@ function RankedList({ title, rows }: { title: string; rows: ReportSummary['ranki
 
 export function DashboardPage() {
   const [period, setPeriod] = useState(defaultPeriod);
-  const [includeDemo, setIncludeDemo] = useState(false);
   const [origin, setOrigin] = useState<'' | 'beacon' | 'manual'>('');
   const summaryQuery = useQuery({
-    queryKey: ['reports', 'summary', period.from, period.to, includeDemo, origin],
-    queryFn: () => apiFetch<ReportSummary>(`/reports/summary?${queryString(period.from, period.to, includeDemo, origin)}`),
+    queryKey: ['reports', 'summary', period.from, period.to, origin],
+    queryFn: () => apiFetch<ReportSummary>(`/reports/summary?${queryString(period.from, period.to, origin)}`),
     refetchInterval: 60_000,
   });
 
@@ -71,8 +69,6 @@ export function DashboardPage() {
           <div className="grid gap-3">
             <p className="m-0 text-sm text-muted">Selecione o período dos indicadores.</p>
             <ReportDataFilters
-              includeDemo={includeDemo}
-              setIncludeDemo={setIncludeDemo}
               origin={origin}
               setOrigin={setOrigin}
             />

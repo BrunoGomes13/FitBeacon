@@ -159,7 +159,6 @@ export default function HomeScreen() {
       }
     : null));
   const consent = useAppStore((state) => state.trackingConsent);
-  const developerMode = useAppStore((state) => state.developerMode);
   const beacon = useStudentBeacon();
   const detectedEquipment = useAppStore((state) => state.detectedEquipment);
   const [period, setPeriod] = useState<TrainingPeriod>('week');
@@ -477,40 +476,6 @@ export default function HomeScreen() {
           ) : null}
         </View>
 
-        {developerMode && beacon.isMock ? (
-          <Card>
-            <Text
-              style={{
-                color: theme.colors.warning,
-                fontFamily: theme.typography.fontFamily.semiBold,
-                fontSize: theme.typography.fontSize.md,
-              }}
-            >
-              Modo desenvolvedor · Mock ativo
-            </Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }}>
-              <Button
-                accessibilityLabel="Simular aproximação do aparelho"
-                label="Aproximar"
-                onPress={() => beacon.simulate('approach')}
-                variant="secondary"
-              />
-              <Button
-                accessibilityLabel="Simular afastamento do aparelho"
-                disabled={!beacon.canSimulateExit}
-                label={beacon.canSimulateExit ? 'Afastar' : 'Sem sessão ativa'}
-                onPress={() => beacon.simulate('exit')}
-                variant="secondary"
-              />
-              <Button
-                accessibilityLabel="Abrir diagnóstico de beacons"
-                label="Diagnóstico"
-                onPress={() => router.push('/diagnostics')}
-                variant="ghost"
-              />
-            </View>
-          </Card>
-        ) : null}
       </ScreenContainer>
       <StudentTabBar />
     </View>

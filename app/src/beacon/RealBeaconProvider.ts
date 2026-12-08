@@ -1,23 +1,29 @@
 import { Platform } from 'react-native';
 import { getGymBeaconUuid } from './config';
 import { getBleScanHub, type BleScanHub } from './BleScanHub';
-import {
-  getBeaconIdentityKey,
-  isRegisteredBeacon,
-  parseIBeaconManufacturerData,
-} from './ibeacon';
-import type { BeaconProvider, BeaconProviderState, BeaconReading } from './types';
-import type { BeaconIdentity } from './types';
+import { createAdvertisementFilter } from './advertisementFilter';
+import type {
+  BeaconIdentity,
+  BeaconProvider,
+  BeaconProviderState,
+  BeaconReading,
+} from './types';
+
+type KnownBeacon = Pick<BeaconIdentity, 'uuid' | 'major' | 'minor'>;
 
 export type RealBeaconProviderOptions = {
   /**
    * undefined: usa o UUID da academia (EXPO_PUBLIC_BEACON_GYM_UUID).
-   * null: aceita iBeacons de qualquer UUID (modo de diagnóstico).
+   * null: aceita iBeacons de qualquer UUID (modo de diagnóstico; ignora o catálogo).
    * texto: usa esse UUID.
    */
   expectedUuid?: string | null;
-   /** Quando fornecido, aceita somente os iBeacons cadastrados no catálogo da academia. */
-   knownBeacons?: readonly Pick<BeaconIdentity, 'uuid' | 'major' | 'minor'>[];
+  /**
+   * Beacons cadastrados no catálogo da academia. É consultado a cada leitura: enquanto o
+   * catálogo não carregou (API fora do ar, por exemplo) devolve undefined e vale o filtro
+   * de UUID, de modo que o Bluetooth nunca depende da API para funcionar.
+   */
+  knownBeacons?: () => readonly KnownBeacon[] | undefined;
   hub?: BleScanHub;
 };
 
@@ -28,19 +34,10 @@ export type RealBeaconProviderOptions = {
 export class RealBeaconProvider implements BeaconProvider {
   readonly kind = 'real' as const;
   private readonly options: RealBeaconProviderOptions;
-  private readonly knownBeaconKeys: ReadonlySet<string> | undefined;
   private unsubscribe: (() => void) | null = null;
 
   constructor(options: RealBeaconProviderOptions = {}) {
     this.options = options;
-    this.knownBeaconKeys =
-      options.knownBeacons === undefined
-        ? undefined
-        : new Set(
-            options.knownBeacons
-              .map(getBeaconIdentityKey)
-              .filter((key): key is string => key !== null),
-          );
   }
 
   async start(
@@ -60,38 +57,34 @@ export class RealBeaconProvider implements BeaconProvider {
       return;
     }
 
-    let expectedUuid: string | undefined;
+    let fallbackUuid: string | undefined;
 
     try {
-      expectedUuid = this.knownBeaconKeys
-        ? undefined
-        : this.options.expectedUuid === null
+      fallbackUuid =
+        this.options.expectedUuid === null
           ? undefined
           : (this.options.expectedUuid ?? getGymBeaconUuid());
     } catch (error) {
       onState({
         status: 'error',
-        message:
-          error instanceof Error ? error.message : 'Configuração de UUID inválida.',
+        message: error instanceof Error ? error.message : 'Configuração de UUID inválida.',
       });
       return;
     }
 
     const hub = this.options.hub ?? getBleScanHub();
 
+    const filter = createAdvertisementFilter({
+      fallbackUuid,
+      ignoreCatalog: this.options.expectedUuid === null,
+      knownBeacons: this.options.knownBeacons,
+    });
+
     this.unsubscribe = hub.subscribe({
       onAdvertisement: (advertisement) => {
-        const beacon = parseIBeaconManufacturerData(
-          advertisement.manufacturerData,
-          expectedUuid,
-        );
+        const beacon = filter(advertisement.manufacturerData);
 
-        if (
-          !beacon ||
-          advertisement.rssi === null ||
-          (this.knownBeaconKeys !== undefined &&
-            !isRegisteredBeacon(beacon, this.knownBeaconKeys))
-        ) {
+        if (!beacon || advertisement.rssi === null) {
           return;
         }
 
