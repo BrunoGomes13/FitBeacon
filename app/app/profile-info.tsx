@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { ArrowLeft } from 'lucide-react-native';
 import { Button, Card, EmptyState, ErrorState, Skeleton } from '../src/components';
 import { ScreenContainer } from '../src/components/ScreenContainer';
 import { ScreenHeader } from '../src/components/ScreenHeader';
@@ -50,7 +51,20 @@ export default function ProfileInfoScreen() {
   return (
     <View style={{ backgroundColor: theme.colors.background, flex: 1 }}>
       <ScreenContainer>
-        <Button accessibilityLabel="Voltar ao perfil" label="Voltar ao perfil" onPress={() => router.back()} variant="ghost" />
+        <Pressable
+          accessibilityLabel="Voltar ao perfil"
+          accessibilityRole="button"
+          onPress={() => router.back()}
+          style={{
+            alignItems: 'center',
+            alignSelf: 'flex-start',
+            height: theme.sizes.controlHeight,
+            justifyContent: 'center',
+            width: theme.sizes.controlHeight,
+          }}
+        >
+          <ArrowLeft color={theme.colors.text} size={22} />
+        </Pressable>
         <ScreenHeader eyebrow="FITBEACON · PERFIL" subtitle="Informações e controles da sua conta." title={title} />
         {!section ? (
           <Card>
@@ -76,10 +90,12 @@ export default function ProfileInfoScreen() {
             {areasQuery.isSuccess ? (
               <Card>
                 <Text style={{ color: theme.colors.text, fontSize: theme.typography.fontSize.md, fontFamily: theme.typography.fontFamily.semiBold }}>
-                  Unidade vinculada
+                  Status do cadastro
                 </Text>
                 <Text style={{ color: theme.colors.secondary, fontSize: theme.typography.fontSize.sm }}>
-                  A API não disponibiliza o nome e os dados de contato da unidade para o app.
+                  {areasQuery.data.length
+                    ? 'Sua academia está cadastrada no FitBeacon.'
+                    : 'Sua academia ainda não foi cadastrada no FitBeacon.'}
                 </Text>
                 {areasQuery.data.length ? (
                   <Text style={{ color: theme.colors.text, fontSize: theme.typography.fontSize.sm }}>
@@ -104,12 +120,6 @@ export default function ProfileInfoScreen() {
                 onPress={() => consentMutation.mutate(!consent)}
                 variant={consent ? 'secondary' : 'primary'}
               />
-            </Card>
-            <Card>
-              <Text style={{ color: theme.colors.text, fontSize: theme.typography.fontSize.md, fontFamily: theme.typography.fontFamily.semiBold }}>Seus dados</Text>
-              <Text style={{ color: theme.colors.secondary, fontSize: theme.typography.fontSize.sm }}>
-                A API atual ainda não oferece exportação nem exclusão automatizada dos dados da conta. Para solicitar acesso ou exclusão, fale com a administração da academia.
-              </Text>
             </Card>
           </>
         ) : null}

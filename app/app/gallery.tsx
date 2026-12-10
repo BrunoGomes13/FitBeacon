@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { ScrollView, Text, View, useColorScheme } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { BottomSheet } from '../src/components/BottomSheet';
 import { Button } from '../src/components/Button';
 import { Card } from '../src/components/Card';
@@ -305,17 +305,16 @@ function StateShowcase() {
 }
 
 export default function GalleryScreen() {
-  const colorScheme = useColorScheme();
-  const activeTheme = colorScheme === 'dark' ? themes.dark : themes.light;
+  const activeTheme = themes.light;
 
   return (
     <ThemeProvider theme={activeTheme}>
-      <GalleryContent activeMode={activeTheme.mode} />
+      <GalleryContent />
     </ThemeProvider>
   );
 }
 
-function GalleryContent({ activeMode }: { activeMode: ThemeMode }) {
+function GalleryContent() {
   const theme = useTheme();
   const router = useRouter();
 
@@ -366,8 +365,7 @@ function GalleryContent({ activeMode }: { activeMode: ThemeMode }) {
             lineHeight: theme.typography.lineHeight.md,
           }}
         >
-          Tema do sistema: {activeMode === 'dark' ? 'escuro' : 'claro'}. A galeria abaixo
-          compara os dois temas.
+          A galeria abaixo compara os temas claro e escuro.
         </Text>
         <Button
           accessibilityLabel="Abrir diagnóstico iBeacon"

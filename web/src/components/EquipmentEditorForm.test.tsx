@@ -18,7 +18,7 @@ describe('EquipmentEditorForm', () => {
     await waitFor(() => expect(onSubmit).not.toHaveBeenCalled());
   });
 
-  it('posiciona o pin ao tocar na planta e inclui coordenadas válidas no envio', async () => {
+  it('não mostra o mapa e preserva a posição existente ao salvar o equipamento', async () => {
     const onSubmit = vi.fn<(values: EquipmentFormValues) => Promise<void>>().mockResolvedValue(undefined);
     const equipment: Equipment = {
       _id: '0123456789abcdef01234567',
@@ -30,7 +30,7 @@ describe('EquipmentEditorForm', () => {
         description: '',
         isActive: true,
       },
-      position: undefined,
+      position: { x: 25, y: 75 },
       beacon: {
         uuid: 'b6f2d3b0-2a7c-4c52-8e90-02bd52100001',
         major: 1,
@@ -54,28 +54,12 @@ describe('EquipmentEditorForm', () => {
       />,
     );
 
-    const floorPlan = screen.getByRole('img', { name: /planta da academia/i });
-    vi.spyOn(floorPlan, 'getBoundingClientRect').mockReturnValue({
-      x: 0,
-      y: 0,
-      left: 0,
-      top: 0,
-      right: 360,
-      bottom: 520,
-      width: 360,
-      height: 520,
-      toJSON: () => ({}),
-    });
-    fireEvent.pointerDown(floorPlan, { clientX: 180, clientY: 260 });
-    expect(screen.getByLabelText('Posição X (%)')).toHaveValue(50);
-    expect(screen.getByLabelText('Posição Y (%)')).toHaveValue(50);
+    expect(screen.queryByRole('img', { name: /planta da academia/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
     const values = onSubmit.mock.calls[0][0];
-    expect(toEquipmentPayload(values).position).toEqual({ x: 50, y: 50 });
-    expect(toEquipmentPayload({ ...values, positionX: '', positionY: '' }).position).toBeNull();
-    expect(equipmentSchema.shape.positionX.safeParse(101).success).toBe(false);
-    expect(equipmentSchema.shape.positionY.safeParse(-1).success).toBe(false);
+    expect(toEquipmentPayload(values).position).toEqual({ x: 25, y: 75 });
+    expect(equipmentSchema.shape.position.safeParse({ x: 101, y: 50 }).success).toBe(false);
   });
 });

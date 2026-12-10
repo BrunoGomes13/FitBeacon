@@ -5,7 +5,7 @@ import { secureStateStorage } from './secureStorage.ts';
 import type { BeaconAdvertisement } from '../beacon/types.ts';
 import { pauseWorkoutClock, resumeWorkoutClock } from '../student/workoutClock.ts';
 
-export type ThemePreference = 'system' | 'light' | 'dark';
+export type ThemePreference = 'light' | 'dark';
 
 export type ActiveWorkout = {
   clientSessionId: string;
@@ -71,7 +71,7 @@ export const useAppStore = create<AppState>()(
       user: null,
       rememberSession: true,
       onboardingComplete: false,
-      themePreference: 'system',
+      themePreference: 'light',
       trackingConsent: false,
       developerMode: false,
       useMockBeacons: true,
@@ -173,6 +173,14 @@ export const useAppStore = create<AppState>()(
         useMockBeacons: state.useMockBeacons,
         mockBeacon: state.mockBeacon,
       }),
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState ?? {}) as Partial<AppState>;
+        return {
+          ...currentState,
+          ...persisted,
+          themePreference: persisted.themePreference === 'dark' ? 'dark' : 'light',
+        };
+      },
       onRehydrateStorage: () => (state) => {
         state?.setHasHydrated(true);
       },

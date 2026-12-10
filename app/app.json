@@ -11,9 +11,9 @@
       "backgroundColor": "#070A0E"
     },
     "splash": {
-      "image": "./assets/brand/splash-logo-1024.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#070A0E"
+      "image": "../docs/design/Tela inicial FitBeacon no treino.png",
+      "resizeMode": "cover",
+      "backgroundColor": "#02070D"
     },
     "scheme": "fitbeacon",
     "ios": {

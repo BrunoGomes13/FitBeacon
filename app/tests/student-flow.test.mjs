@@ -8,6 +8,7 @@ import {
   getDetectedEquipmentRoute,
   getEquipmentRoute,
   shouldShowNearbyEquipmentBanner,
+  shouldShowNearbyEquipmentPrompt,
 } from '../src/student/homePresentation.ts';
 import {
   createWorkoutStart,
@@ -33,13 +34,33 @@ const equipment = {
   media: {},
 };
 
-test('exibe o banner somente após detectar equipamento e abre o detalhe correto', () => {
-  assert.equal(shouldShowNearbyEquipmentBanner(null), false);
-  assert.equal(shouldShowNearbyEquipmentBanner(equipment), true);
+test('gera a rota correta para abrir o equipamento', () => {
   assert.equal(
     getEquipmentRoute(equipment),
     '/equipment?equipmentId=equipment-id&uuid=b6f2d3b0-2a7c-4c52-8e90-02bd52100001&major=12&minor=34',
   );
+});
+
+test('exibe o banner de proximidade apenas com equipamento detectado e Bluetooth ativo', () => {
+  assert.equal(shouldShowNearbyEquipmentBanner(null), false);
+  assert.equal(shouldShowNearbyEquipmentBanner(equipment), true);
+  assert.equal(shouldShowNearbyEquipmentBanner(equipment, false), false);
+});
+
+test('exibe o aviso de equipamento próximo nas áreas principais do aluno', () => {
+  for (const pathname of [
+    '/equipment-list',
+    '/equipment',
+    '/history',
+    '/history-detail',
+    '/profile',
+    '/profile-info',
+  ]) {
+    assert.equal(shouldShowNearbyEquipmentPrompt(pathname), true);
+  }
+  assert.equal(shouldShowNearbyEquipmentPrompt('/home'), false);
+  assert.equal(shouldShowNearbyEquipmentPrompt('/equipment', true), false);
+  assert.equal(shouldShowNearbyEquipmentPrompt('/workout'), false);
 });
 
 test('beacon abre o equipamento já no primeiro exercício vinculado e na aba de execução', () => {

@@ -2,8 +2,8 @@ import { useState, type ReactNode } from 'react';
 import { Alert, Linking, Pressable, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
-import { Activity, Bell, Check, Globe, LogOut, MapPin, Moon, Shield, Sun } from 'lucide-react-native';
-import { BrandLockup, Button, Card, ErrorState } from '../src/components';
+import { ArrowLeft, Bell, Check, Globe, LogOut, MapPin, Moon, Shield, Sun } from 'lucide-react-native';
+import { BrandLockup, Card, ErrorState } from '../src/components';
 import { ScreenContainer } from '../src/components/ScreenContainer';
 import { ScreenHeader } from '../src/components/ScreenHeader';
 import { StudentTabBar } from '../src/components/StudentTabBar';
@@ -46,7 +46,20 @@ export default function SettingsScreen() {
   return (
     <View style={{ backgroundColor: theme.colors.background, flex: 1 }}>
       <ScreenContainer>
-        <Button accessibilityLabel="Voltar ao perfil" label="Voltar ao perfil" onPress={() => router.back()} variant="ghost" />
+        <Pressable
+          accessibilityLabel="Voltar ao perfil"
+          accessibilityRole="button"
+          onPress={() => router.back()}
+          style={{
+            alignItems: 'center',
+            alignSelf: 'flex-start',
+            height: theme.sizes.controlHeight,
+            justifyContent: 'center',
+            width: theme.sizes.controlHeight,
+          }}
+        >
+          <ArrowLeft color={theme.colors.text} size={22} />
+        </Pressable>
         <ScreenHeader eyebrow="FITBEACON · PREFERÊNCIAS" subtitle="Ajuste sua experiência no app." title="Configurações" />
         {settingsActionError ? (
           <Card>
@@ -60,7 +73,6 @@ export default function SettingsScreen() {
             </Text>
             <View accessibilityLabel="Preferência de tema" accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }}>
               {([
-                ['system', 'Sistema', Activity],
                 ['light', 'Claro', Sun],
                 ['dark', 'Escuro', Moon],
               ] as const).map(([preference, label, Icon]) => (
@@ -122,15 +134,6 @@ export default function SettingsScreen() {
             <LogOut color={theme.colors.error} size={18} />
             <Text style={{ color: theme.colors.error, flex: 1, fontSize: theme.typography.fontSize.sm }}>Sair</Text>
           </Pressable>
-        </Card>
-        <Card>
-          <Text style={{ color: theme.colors.text, fontFamily: theme.typography.fontFamily.semiBold, fontSize: theme.typography.fontSize.md }}>
-            Diagnóstico
-          </Text>
-          <Text style={{ color: theme.colors.secondary, fontSize: theme.typography.fontSize.sm }}>
-            A detecção de aparelhos reais funciona automaticamente enquanto o app está aberto.
-          </Text>
-          <Button accessibilityLabel="Abrir diagnóstico BLE" label="Abrir Diagnóstico" onPress={() => router.push('/diagnostics')} variant="secondary" />
         </Card>
         <View style={{ alignItems: 'center', gap: theme.spacing.xs, paddingVertical: theme.spacing.xl }}>
           <BrandLockup variant="settings" />

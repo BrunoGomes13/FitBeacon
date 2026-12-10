@@ -2,8 +2,25 @@ import type { Equipment } from '../api/schemas';
 
 export function shouldShowNearbyEquipmentBanner(
   equipment: Equipment | null,
+  bluetoothIsOn = true,
 ): equipment is Equipment {
-  return equipment !== null;
+  return equipment !== null && bluetoothIsOn;
+}
+
+export function shouldShowNearbyEquipmentPrompt(
+  pathname: string,
+  equipmentOpenedAutomatically = false,
+): boolean {
+  if (pathname === '/equipment' && equipmentOpenedAutomatically) return false;
+
+  return [
+    '/equipment-list',
+    '/equipment',
+    '/history',
+    '/history-detail',
+    '/profile',
+    '/profile-info',
+  ].includes(pathname);
 }
 
 export function getEquipmentRoute(equipment: Equipment): string {

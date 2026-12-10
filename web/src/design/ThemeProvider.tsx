@@ -7,9 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  resolveThemeMode,
   themeStorageKey,
-  type ThemeMode,
   type ThemePreference,
 } from './theme';
 
@@ -24,20 +22,18 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 function readThemePreference(): ThemePreference {
   try {
     const stored = window.localStorage.getItem(themeStorageKey);
-    return stored === 'light' || stored === 'dark' || stored === 'system'
-      ? stored
-      : 'system';
+    if (stored === 'dark') return 'dark';
+    if (stored === 'light') return 'light';
+    window.localStorage.setItem(themeStorageKey, 'light');
+    return 'light';
   } catch {
-    return 'system';
+    return 'light';
   }
 }
 
 export function AppTheme({ children }: { children: ReactNode }) {
   const [preference, setPreferenceState] = useState(readThemePreference);
-  const [systemMode, setSystemMode] = useState<ThemeMode>(() =>
-    window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark',
-  );
-  const mode = resolveThemeMode(preference, systemMode);
+  const mode = preference;
 
   const setPreference = (next: ThemePreference): void => {
     setPreferenceState(next);
@@ -47,15 +43,6 @@ export function AppTheme({ children }: { children: ReactNode }) {
       // The in-memory choice still applies for this session.
     }
   };
-
-  useEffect(() => {
-    const query = window.matchMedia('(prefers-color-scheme: light)');
-    const updateSystemMode = (event: MediaQueryListEvent): void => {
-      setSystemMode(event.matches ? 'light' : 'dark');
-    };
-    query.addEventListener('change', updateSystemMode);
-    return () => query.removeEventListener('change', updateSystemMode);
-  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = mode;

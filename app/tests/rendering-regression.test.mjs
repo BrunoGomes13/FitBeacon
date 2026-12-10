@@ -172,6 +172,7 @@ const mockModules = {
     getTrainingProgress: () => ({ workouts: 0, durationMinutes: 0, sets: 0 }),
   },
   '../src/student/homePresentation': {
+    getDetectedEquipmentRoute: () => '/equipment',
     getEquipmentRoute: () => '/equipment',
     shouldShowNearbyEquipmentBanner: (item) => item !== null,
   },

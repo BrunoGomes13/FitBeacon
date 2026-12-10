@@ -2,10 +2,9 @@ import { useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, MapPinned, Radio, Search, Signal } from 'lucide-react-native';
+import { ChevronRight, Radio, Search, Signal } from 'lucide-react-native';
 import {
   Card,
-  Button,
   Chip,
   EmptyState,
   ErrorState,
@@ -99,13 +98,6 @@ export default function EquipmentListScreen() {
             value={search}
           />
         </View>
-        <Button
-          accessibilityLabel="Abrir mapa da academia"
-          label="Ver mapa da academia"
-          onPress={() => router.push('/gym-map')}
-          variant="secondary"
-          icon={<MapPinned color={theme.colors.primary} size={18} />}
-        />
         {areasQuery.isLoading ? <Skeleton lines={2} /> : null}
         {areasQuery.isError ? (
           <Card>

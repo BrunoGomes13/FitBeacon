@@ -117,7 +117,6 @@ test('captura telas principais em claro e escuro, a 390 e 1440 px', async ({ bro
   const screens = [
     { label: 'Visão geral', heading: 'Visão geral', name: 'dashboard' },
     { label: 'Mapa de calor', heading: 'Mapa de calor', name: 'heatmap' },
-    { label: 'Mapa da academia', heading: 'Mapa da academia', name: 'gym-map' },
     { label: 'Equipamentos', heading: 'Equipamentos', name: 'equipment' },
     { label: 'Áreas', heading: 'Áreas', name: 'areas' },
     { label: 'Exercícios', heading: 'Exercícios', name: 'exercises' },

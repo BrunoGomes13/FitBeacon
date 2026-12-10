@@ -6,15 +6,12 @@
     <meta name="theme-color" content="#F4F8FC" />
     <script>
       (() => {
-        let preference = 'system';
+        let preference = 'light';
         try {
           const stored = localStorage.getItem('fitbeacon-theme-preference');
-          if (stored === 'light' || stored === 'dark' || stored === 'system') preference = stored;
+          if (stored === 'light' || stored === 'dark') preference = stored;
         } catch {}
-        const prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
-        document.documentElement.dataset.theme = preference === 'system'
-          ? (prefersLight ? 'light' : 'dark')
-          : preference;
+        document.documentElement.dataset.theme = preference;
         document.documentElement.dataset.themeMode = preference;
       })();
     </script>

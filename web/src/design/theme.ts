@@ -1,14 +1,7 @@
-export type ThemePreference = 'system' | 'light' | 'dark';
-export type ThemeMode = Exclude<ThemePreference, 'system'>;
+export type ThemePreference = 'light' | 'dark';
+export type ThemeMode = ThemePreference;
 
 export const themeStorageKey = 'fitbeacon-theme-preference';
-
-export function resolveThemeMode(
-  preference: ThemePreference,
-  systemMode: ThemeMode,
-): ThemeMode {
-  return preference === 'system' ? systemMode : preference;
-}
 
 export function selectThemeAsset<T>(mode: ThemeMode, light: T, dark: T): T {
   return mode === 'light' ? light : dark;

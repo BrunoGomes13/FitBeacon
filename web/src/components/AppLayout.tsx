@@ -8,7 +8,6 @@ import {
   Map,
   X,
   UsersRound,
-  MapPinned,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
@@ -21,7 +20,6 @@ import type { ThemePreference } from '../design/theme';
 const navItems = [
   { to: '/', label: 'Visão geral', icon: LayoutDashboard, end: true },
   { to: '/heatmap', label: 'Mapa de calor', icon: Map, end: false },
-  { to: '/gym-map', label: 'Mapa da academia', icon: MapPinned, end: false },
   { to: '/equipment', label: 'Equipamentos', icon: Dumbbell, end: false },
   { to: '/areas', label: 'Áreas', icon: UsersRound, end: false },
   { to: '/exercises', label: 'Exercícios', icon: Activity, end: false },
@@ -78,7 +76,6 @@ export function AppLayout() {
       onChange={(event) => setPreference(event.target.value as ThemePreference)}
       value={preference}
     >
-      <option value="system">Sistema</option>
       <option value="light">Claro</option>
       <option value="dark">Escuro</option>
     </select>

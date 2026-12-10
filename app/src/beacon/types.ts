@@ -72,7 +72,9 @@ export type BeaconAdapterState =
   'unknown' | 'poweredOn' | 'poweredOff' | 'unauthorized' | 'unsupported' | 'error';
 
 export type BeaconProviderState =
-  { status: 'idle' } | { status: 'scanning' } | { status: 'error'; message: string };
+  | { status: 'idle' }
+  | { status: 'scanning' }
+  | { status: 'error'; message: string; code?: 'bluetooth-off' };
 
 export type MockScenario = 'approach' | 'exit' | 'vary' | 'switch';
 

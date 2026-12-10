@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppTheme, useAppTheme } from './ThemeProvider';
 import {
   getContrastRatio,
-  resolveThemeMode,
   themeStorageKey,
 } from './theme';
 import { FullBrand, BrandLockup } from '../components/Brand';
@@ -57,12 +56,6 @@ afterEach(() => {
 });
 
 describe('tema e contraste', () => {
-  it('resolve sistema, claro e escuro', () => {
-    expect(resolveThemeMode('system', 'light')).toBe('light');
-    expect(resolveThemeMode('light', 'dark')).toBe('light');
-    expect(resolveThemeMode('dark', 'light')).toBe('dark');
-  });
-
   it('valida AA de texto, estados, links, gradiente e componentes', () => {
     for (const [mode, palette] of Object.entries(colors)) {
       for (const surface of [palette.background, palette.surface, palette.elevated]) {
@@ -80,11 +73,6 @@ describe('tema e contraste', () => {
   });
 
   it('seleciona assets da marca conforme tema e persiste a preferência escolhida', () => {
-    window.matchMedia = vi.fn().mockReturnValue({
-      matches: false,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    });
     window.localStorage.setItem(themeStorageKey, 'light');
 
     render(
@@ -106,5 +94,19 @@ describe('tema e contraste', () => {
     expect(screen.getAllByRole('img').every((image) =>
       image.getAttribute('src')?.includes('transparente.png'),
     )).toBe(true);
+  });
+
+  it('converte a preferência Sistema já salva para o tema claro', () => {
+    window.localStorage.setItem(themeStorageKey, 'system');
+
+    render(
+      <AppTheme>
+        <ThemeTestControls />
+      </AppTheme>,
+    );
+
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(window.localStorage.getItem(themeStorageKey)).toBe('light');
+    expect(screen.getByText('light')).toBeTruthy();
   });
 });

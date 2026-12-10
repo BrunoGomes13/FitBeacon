@@ -79,3 +79,30 @@ test('a preferência de tema do app persiste e é reidratada pelo store real', a
   await secondStore.persist.rehydrate();
   assert.equal(secondStore.getState().themePreference, 'light');
 });
+
+test('uma preferência Sistema já salva é convertida para o tema claro', async () => {
+  let serializedState = JSON.stringify({
+    state: { themePreference: 'system' },
+    version: 0,
+  });
+  const { useAppStore } = loadTranspiled('../src/state/store.ts', {
+    './secureStorage.ts': {
+      secureStateStorage: {
+        getItem: async () => serializedState,
+        setItem: async (_key, value) => {
+          serializedState = value;
+        },
+        removeItem: async () => {
+          serializedState = null;
+        },
+      },
+    },
+    '../student/workoutClock.ts': {
+      pauseWorkoutClock: (workout) => workout,
+      resumeWorkoutClock: (workout) => workout,
+    },
+  });
+
+  await useAppStore.persist.rehydrate();
+  assert.equal(useAppStore.getState().themePreference, 'light');
+});

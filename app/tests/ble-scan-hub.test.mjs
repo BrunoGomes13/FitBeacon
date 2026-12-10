@@ -135,7 +135,11 @@ test('Bluetooth desligado gera erro para todos e o scan começa quando ele liga'
   await flush();
 
   assert.equal(fake.starts, 0);
-  assert.deepEqual(a.events.states.at(-1), { status: 'error', message: 'Ative o Bluetooth para procurar beacons.' });
+  assert.deepEqual(a.events.states.at(-1), {
+    status: 'error',
+    message: 'Ative o Bluetooth para procurar beacons.',
+    code: 'bluetooth-off',
+  });
   assert.equal(b.events.states.at(-1).status, 'error');
 
   fake.adapterState = 'PoweredOn';

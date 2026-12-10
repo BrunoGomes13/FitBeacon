@@ -10,7 +10,7 @@ import {
 import { usePathname, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useQueryClient } from '@tanstack/react-query';
-import { AppState, Platform, View } from 'react-native';
+import { AppState, Platform, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fetchEquipmentByBeacon, fetchGymEquipment, recordTrainingSession } from '../api/services';
 import type { Equipment } from '../api/schemas';
@@ -30,7 +30,10 @@ import { RealBeaconProvider } from '../beacon/RealBeaconProvider';
 import { getBeaconIdentityKey } from '../beacon/ibeacon';
 import { requestBeaconPermissions } from '../beacon/permissions';
 import { SessionConclusionController } from './SessionConclusionController';
-import { getDetectedEquipmentRoute } from './homePresentation';
+import {
+  getDetectedEquipmentRoute,
+  shouldShowNearbyEquipmentPrompt,
+} from './homePresentation';
 import {
   createWorkoutStart,
   shouldConcludeStartedWorkout,
@@ -45,8 +48,11 @@ import {
 } from './WorkoutCompletionService';
 import { useAppStore } from '../state/store';
 import { Toast } from '../components/Toast';
+import { BottomSheet } from '../components/BottomSheet';
+import { Button } from '../components/Button';
+import { useTheme } from '../theme/ThemeProvider';
 
-type RuntimeStatus = 'idle' | 'loading' | 'scanning' | 'error' | 'consent-required';
+type RuntimeStatus = 'idle' | 'loading' | 'scanning' | 'error' | 'bluetooth-off' | 'consent-required';
 type FeedbackTone = 'success' | 'error' | 'info';
 type SessionFeedback = {
   message: string;
@@ -110,6 +116,11 @@ function errorMessage(error: unknown): string {
 function isScannerScreen(pathname: string): boolean {
   return (
     pathname === '/home' ||
+    pathname === '/equipment-list' ||
+    pathname === '/history' ||
+    pathname === '/history-detail' ||
+    pathname === '/profile' ||
+    pathname === '/profile-info' ||
     pathname === '/equipment' ||
     pathname === '/workout' ||
     pathname === '/diagnostics'
@@ -117,6 +128,7 @@ function isScannerScreen(pathname: string): boolean {
 }
 
 export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
+  const theme = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();
@@ -124,12 +136,14 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
   const user = useAppStore((state) => state.user);
   const hasHydrated = useAppStore((state) => state.hasHydrated);
   const trackingConsent = useAppStore((state) => state.trackingConsent);
+  const detectedEquipment = useAppStore((state) => state.detectedEquipment);
   const { outbox, sync: syncOutbox } = useSessionOutbox(user?.id);
   const isMock = false;
   const [status, setStatus] = useState<RuntimeStatus>('idle');
   const [message, setMessage] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState(emptySnapshot);
   const [sessionFeedback, setSessionFeedback] = useState<SessionFeedback | null>(null);
+  const [dismissedEquipmentId, setDismissedEquipmentId] = useState<string | null>(null);
   const [exitSimulated, setExitSimulated] = useState(false);
   const [lastWorkoutConclusion, setLastWorkoutConclusion] =
     useState<WorkoutConclusionDiagnostic | null>(null);
@@ -149,14 +163,53 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
     async () => {},
   );
   const failedSessionRef = useRef<SessionMeta | null>(null);
+  const autoOpenedEquipmentIdRef = useRef<string | null>(null);
   const equipmentByKey = useRef(
     new Map<string, Awaited<ReturnType<typeof fetchEquipmentByBeacon>>>(),
   );
   const equipmentPromiseByKey = useRef(
     new Map<string, Promise<Awaited<ReturnType<typeof fetchEquipmentByBeacon>>>>(),
   );
-  const lastOpenedEquipmentKey = useRef<string | null>(null);
   const pathnameRef = useRef(pathname);
+  const showNearbyEquipmentPrompt = Boolean(
+    hasHydrated &&
+      user &&
+      trackingConsent &&
+      detectedEquipment &&
+      status !== 'bluetooth-off' &&
+      shouldShowNearbyEquipmentPrompt(
+        pathname,
+        autoOpenedEquipmentIdRef.current === detectedEquipment?._id,
+      ) &&
+      detectedEquipment._id !== dismissedEquipmentId,
+  );
+
+  useEffect(() => {
+    if (!detectedEquipment) setDismissedEquipmentId(null);
+  }, [detectedEquipment]);
+
+  useEffect(() => {
+    if (!detectedEquipment) {
+      autoOpenedEquipmentIdRef.current = null;
+      return;
+    }
+
+    if (
+      !hasHydrated ||
+      !user ||
+      !trackingConsent ||
+      status === 'bluetooth-off' ||
+      pathname !== '/home' ||
+      autoOpenedEquipmentIdRef.current === detectedEquipment._id
+    ) {
+      return;
+    }
+
+    autoOpenedEquipmentIdRef.current = detectedEquipment._id;
+    if (!useAppStore.getState().activeWorkout) {
+      router.push(getDetectedEquipmentRoute(detectedEquipment));
+    }
+  }, [detectedEquipment, hasHydrated, pathname, router, status, trackingConsent, user]);
 
   useEffect(() => {
     if (!sessionFeedback || sessionFeedback.countdownUntil !== undefined) return;
@@ -214,11 +267,10 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
     };
   }, [hasHydrated, outbox, syncOutbox, trackingConsent, user]);
 
-  // Consentimento desligado: apaga o rascunho salvo (revogação). Só isso: detectar o beacon e
-  // abrir o equipamento NÃO dependem do consentimento; ele vale apenas para REGISTRAR o treino
-  // (o serviço de conclusão recebe trackingConsent e não grava sem ele).
+  // Consentimento desligado: apaga o rascunho salvo após a revogação.
   useEffect(() => {
     if (!hasHydrated || !user || trackingConsent) return;
+    useAppStore.getState().setDetectedEquipment(null);
     useAppStore.getState().clearWorkout();
     void new WorkoutDraftRepository(getSessionStorage())
       .remove(user.id)
@@ -267,8 +319,6 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
     sessionByKey.current.clear();
     equipmentByKey.current.clear();
     equipmentPromiseByKey.current.clear();
-    lastOpenedEquipmentKey.current = null;
-
     let ticker: ReturnType<typeof setInterval> | null = null;
     let appState = AppState.currentState;
     let processEvents: (events: BeaconEvent[]) => void = () => {};
@@ -338,17 +388,6 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
         if (cancelled) return;
 
         useAppStore.getState().setDetectedEquipment(equipment);
-        const activeWorkout = useAppStore.getState().activeWorkout;
-        const canOpenDetectedWorkout =
-          pathnameRef.current === '/home' || pathnameRef.current === '/equipment';
-        if (
-          !activeWorkout &&
-          canOpenDetectedWorkout &&
-          lastOpenedEquipmentKey.current !== beacon.key
-        ) {
-          lastOpenedEquipmentKey.current = beacon.key;
-          router.push(getDetectedEquipmentRoute(equipment));
-        }
       };
       const cached = equipmentByKey.current.get(beacon.key);
 
@@ -618,9 +657,6 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
             void concludeMeta(session, event.session.endedAt).catch(() => undefined);
           }
         } else if (event.type === 'zone-exit') {
-          if (lastOpenedEquipmentKey.current === event.beacon.key) {
-            lastOpenedEquipmentKey.current = null;
-          }
           useAppStore.getState().setDetectedEquipment(null);
         }
       }
@@ -662,6 +698,7 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
 
     const shouldScan = (): boolean =>
       !cancelled &&
+      trackingConsent &&
       recoveryReady &&
       appState === 'active' &&
       isScannerScreen(pathnameRef.current);
@@ -722,8 +759,12 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
           }
 
           if (providerState.status === 'error') {
-            setStatus('error');
+            const bluetoothIsOff = providerState.code === 'bluetooth-off';
+            setStatus(bluetoothIsOff ? 'bluetooth-off' : 'error');
             setMessage(providerState.message);
+            if (bluetoothIsOff) {
+              useAppStore.getState().setDetectedEquipment(null);
+            }
             return;
           }
 
@@ -1066,6 +1107,39 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
         />
       </View>
       {children}
+      <BottomSheet
+        accessibilityLabel="Equipamento próximo detectado"
+        onClose={() => {
+          if (detectedEquipment) {
+            setDismissedEquipmentId(detectedEquipment._id);
+          }
+        }}
+        title="Equipamento próximo detectado"
+        visible={showNearbyEquipmentPrompt}
+      >
+        {detectedEquipment ? (
+          <View style={{ gap: theme.spacing.md }}>
+            <Text
+              style={{
+                color: theme.colors.text,
+                fontFamily: theme.typography.fontFamily.regular,
+                fontSize: theme.typography.fontSize.md,
+                lineHeight: theme.typography.lineHeight.md,
+              }}
+            >
+              Encontramos {detectedEquipment.name} perto de você. Deseja ver o treino deste aparelho?
+            </Text>
+            <Button
+              accessibilityLabel={`Ver treino de ${detectedEquipment.name}`}
+              label="Ver treino"
+              onPress={() => {
+                setDismissedEquipmentId(detectedEquipment._id);
+                router.push(getDetectedEquipmentRoute(detectedEquipment));
+              }}
+            />
+          </View>
+        ) : null}
+      </BottomSheet>
     </StudentBeaconContext.Provider>
   );
 }

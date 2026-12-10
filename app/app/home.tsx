@@ -27,7 +27,7 @@ import { formatDurationMinutes, getTrainingProgress, type TrainingPeriod } from 
 import type { Area } from '../src/api/schemas';
 import { useStudentBeacon } from '../src/student/StudentBeaconRuntime';
 import {
-  getEquipmentRoute,
+  getDetectedEquipmentRoute,
   shouldShowNearbyEquipmentBanner,
 } from '../src/student/homePresentation';
 import { getWorkoutRoute } from '../src/student/workoutPresentation';
@@ -159,8 +159,8 @@ export default function HomeScreen() {
       }
     : null));
   const consent = useAppStore((state) => state.trackingConsent);
-  const beacon = useStudentBeacon();
   const detectedEquipment = useAppStore((state) => state.detectedEquipment);
+  const beacon = useStudentBeacon();
   const [period, setPeriod] = useState<TrainingPeriod>('week');
   const areasQuery = useQuery({
     queryKey: ['student', 'areas'],
@@ -281,41 +281,26 @@ export default function HomeScreen() {
           </Card>
         ) : null}
 
-        {shouldShowNearbyEquipmentBanner(detectedEquipment) ? (
-          <LinearGradient
-            colors={[theme.colors.primaryStart, theme.colors.primaryEnd]}
-            end={{ x: 1, y: 0 }}
-            start={{ x: 0, y: 0 }}
-            style={{
-              alignItems: 'center',
-              borderRadius: theme.radius.lg,
-              flexDirection: 'row',
-              gap: theme.spacing.md,
-              minHeight: 112,
-              padding: theme.spacing.md,
-            }}
-          >
-            <Radio color={theme.colors.onPrimary} size={40} strokeWidth={1.6} />
-            <View style={{ flex: 1, gap: theme.spacing.sm }}>
-              <Text
-                style={{
-                  color: theme.colors.onPrimary,
-                  flexShrink: 1,
-                  fontFamily: theme.typography.fontFamily.semiBold,
-                  fontSize: theme.typography.fontSize.md,
-                  lineHeight: theme.typography.lineHeight.md,
-                }}
-              >
-                Você está próximo de um equipamento!
-              </Text>
-              <Button
-                accessibilityLabel="Ver equipamento próximo"
-                label="Ver equipamento"
-                onPress={() => router.push(getEquipmentRoute(detectedEquipment))}
-                variant="secondary"
-              />
-            </View>
-          </LinearGradient>
+        {beacon.status === 'bluetooth-off' ? (
+          <Card>
+            <Text
+              style={{
+                color: theme.colors.text,
+                fontFamily: theme.typography.fontFamily.semiBold,
+                fontSize: theme.typography.fontSize.md,
+              }}
+            >
+              Bluetooth desligado
+            </Text>
+            <Text
+              style={{
+                color: theme.colors.secondary,
+                fontSize: theme.typography.fontSize.sm,
+              }}
+            >
+              Ligue o Bluetooth do celular e aproxime-se do aparelho para encontrá-lo.
+            </Text>
+          </Card>
         ) : null}
 
         {beacon.status === 'error' ? (
@@ -349,6 +334,46 @@ export default function HomeScreen() {
               variant="secondary"
             />
           </Card>
+        ) : null}
+
+        {shouldShowNearbyEquipmentBanner(
+          detectedEquipment,
+          Boolean(consent) && beacon.status !== 'bluetooth-off',
+        ) ? (
+          <LinearGradient
+            colors={[theme.colors.primaryStart, theme.colors.primaryEnd]}
+            end={{ x: 1, y: 0 }}
+            start={{ x: 0, y: 0 }}
+            style={{
+              alignItems: 'center',
+              borderRadius: theme.radius.lg,
+              flexDirection: 'row',
+              gap: theme.spacing.md,
+              minHeight: 112,
+              padding: theme.spacing.md,
+            }}
+          >
+            <Radio color={theme.colors.onPrimary} size={40} strokeWidth={1.6} />
+            <View style={{ flex: 1, gap: theme.spacing.sm }}>
+              <Text
+                style={{
+                  color: theme.colors.onPrimary,
+                  flexShrink: 1,
+                  fontFamily: theme.typography.fontFamily.semiBold,
+                  fontSize: theme.typography.fontSize.md,
+                  lineHeight: theme.typography.lineHeight.md,
+                }}
+              >
+                Você está próximo de um equipamento!
+              </Text>
+              <Button
+                accessibilityLabel="Ver treino do equipamento próximo"
+                label="Ver treino"
+                onPress={() => router.push(getDetectedEquipmentRoute(detectedEquipment))}
+                variant="secondary"
+              />
+            </View>
+          </LinearGradient>
         ) : null}
 
         <View style={{ gap: theme.spacing.md }}>

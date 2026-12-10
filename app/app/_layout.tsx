@@ -11,11 +11,8 @@ import { NavigationBar } from 'expo-navigation-bar';
 import * as SystemUI from 'expo-system-ui';
 import {
   AccessibilityInfo,
-  ActivityIndicator,
   Image,
   StatusBar,
-  Text,
-  useColorScheme,
   View,
 } from 'react-native';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -30,16 +27,10 @@ import { installGlobalErrorHandler } from '../src/utils/globalErrors';
 import { getBrandAssets } from '../src/brand/brandAssets';
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
   const [reduceMotion, setReduceMotion] = useState(false);
   const themePreference = useAppStore((state) => state.themePreference);
   const hasHydrated = useAppStore((state) => state.hasHydrated);
-  const mode =
-    themePreference === 'system'
-      ? colorScheme === 'dark'
-        ? 'dark'
-        : 'light'
-      : themePreference;
+  const mode = themePreference;
   const theme = themes[mode];
   const brand = getBrandAssets(mode);
   const [fontsLoaded, fontError] = useFonts({
@@ -80,22 +71,16 @@ export default function RootLayout() {
     return (
       <View
         style={{
-          alignItems: 'center',
-          backgroundColor: theme.colors.background,
           flex: 1,
-          gap: theme.spacing.lg,
-          justifyContent: 'center',
-          padding: theme.spacing['2xl'],
+          backgroundColor: '#02070D',
         }}
       >
         <Image
-          accessibilityLabel="Carregando fonte"
-          resizeMode="contain"
+          accessibilityLabel="FitBeacon, tecnologia que te guia no seu treino"
+          resizeMode="cover"
           source={brand.splash}
-          style={{ height: 190, maxWidth: 360, width: '100%' }}
+          style={{ height: '100%', width: '100%' }}
         />
-        <ActivityIndicator color={theme.colors.primary} size="large" />
-        <Text style={{ color: theme.colors.text }}>Carregando...</Text>
         <StatusBar
           barStyle={mode === 'dark' ? 'light-content' : 'dark-content'}
         />

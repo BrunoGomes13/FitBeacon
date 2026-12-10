@@ -231,7 +231,11 @@ export class BleScanHub {
 
     if (message) {
       await this.stopScan();
-      this.emit({ status: 'error', message });
+      this.emit(
+        adapterState === 'poweredOff'
+          ? { status: 'error', message, code: 'bluetooth-off' }
+          : { status: 'error', message },
+      );
     } else {
       this.emit({ status: 'idle' });
     }

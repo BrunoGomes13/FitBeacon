@@ -19,7 +19,6 @@ export function ScreenContainer({
   const hasStudentTabBar = [
     '/home',
     '/equipment-list',
-    '/gym-map',
     '/history',
     '/history-detail',
     '/profile',
