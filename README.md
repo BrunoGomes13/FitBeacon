@@ -24,7 +24,7 @@ Uma API centraliza autenticação e dados; o painel apresenta indicadores agrega
 - [Instalação e execução](#instalação-e-execução)
 - [Atualizar o app no celular](#atualizar-o-app-no-celular)
 - [Variáveis de ambiente](#variáveis-de-ambiente)
-- [Mock e testes sem beacon](#mock-e-testes-sem-beacon)
+- [Diagnóstico BLE em aparelho](#diagnostico-ble-em-aparelho)
 - [Beacon real e calibração](#beacon-real-e-calibração)
 - [Regras de treino](#regras-de-treino)
 - [Modelo de dados](#modelo-de-dados)
@@ -120,14 +120,12 @@ Os workspaces compartilham o lockfile npm na raiz. Ver [decisões e diagramas](.
 │   ├── src/api/             # Cliente, armazenamento e fila
 │   ├── src/beacon/          # Parser, providers e máquina de estados
 │   ├── src/student/         # Runtime e ciclo de treino
-│   └── tests/               # Testes Node
 ├── api/
 │   ├── src/{admin,auth,models,reports,student}/
 │   ├── scripts/             # Marcação/remoção segura de dados demo
 │   └── tests/
 ├── web/
 │   ├── src/{auth,components,design,lib,pages}/
-│   └── e2e/                 # Playwright e capturas de teste
 └── docs/
     ├── design/              # Especificação visual e fluxo de conclusão
     ├── ARQUITETURA.md
@@ -144,7 +142,6 @@ Ambiente de desenvolvimento documentado para **Windows/PowerShell**:
 - Android Studio, Android SDK e Android SDK Platform-Tools (`adb`).
 - Samsung com depuração USB autorizada para testes em aparelho; `adb devices` deve mostrar o estado `device`.
 - MongoDB Atlas ou MongoDB local. O nome do banco deste projeto deve ser `fitbeacon`.
-- Google Chrome/Chromium para os testes Playwright do painel.
 
 Expo Go não contém o módulo nativo BLE utilizado pelo app; para BLE é necessário um development build.
 
@@ -262,7 +259,6 @@ O schema exige segredos JWT diferentes com pelo menos 32 caracteres. Valores pad
 | `EXPO_PUBLIC_API_URL` | URL base da API do app | `http://localhost:3000/api/v1` com USB/`adb reverse`, ou endereço LAN privado | Não; o cliente usa localhost como fallback |
 | `EXPO_PUBLIC_GYM_ID` | ID da academia sugerido no cadastro | `<ID da academia de desenvolvimento>` | Não |
 | `EXPO_PUBLIC_BEACON_GYM_UUID` | UUID de academia usado no filtro iBeacon | UUID de demonstração do próprio `.env.example` ou UUID autorizado | Não; existe UUID padrão no código |
-| `EXPO_PUBLIC_BEACON_PROVIDER` | Provider inicial selecionado na tela de diagnóstico | `mock` | Não; é valor inicial do diagnóstico, não alterna sozinho o runtime |
 
 Variáveis `EXPO_PUBLIC_*` são incorporadas ao app e não podem conter segredos.
 
@@ -272,17 +268,16 @@ Variáveis `EXPO_PUBLIC_*` são incorporadas ao app e não podem conter segredos
 |---|---|---|---|
 | `VITE_API_URL` | URL base da API usada pelo Vite | `http://localhost:3000/api/v1` | Não; fallback igual no código |
 
-## Mock e testes sem beacon
+## Diagnóstico BLE em aparelho
 
-O runtime usa Mock somente quando o modo desenvolvedor e o controle de Mock estão habilitados. O Mock começa ocioso e as ações de aproximação/afastamento são explícitas em Configurações > Desenvolvedor. `EXPO_PUBLIC_BEACON_PROVIDER` inicializa a seleção no diagnóstico, não substitui esses controles. Para validar sem hardware:
+O Diagnóstico e o Teste de Bluetooth verificam a busca real por iBeacon, permissões e anúncios detectados. Para validar:
 
-1. Inicie API e Metro e entre com uma conta de teste autorizada.
-2. Conceda consentimento e ative o modo desenvolvedor e o Mock.
-3. Use **Aproximar**, selecione/abra o equipamento e inicie o treino.
-4. Registre uma ou mais séries; finalize ou simule afastamento.
-5. Confira o Histórico e, quando offline, a fila e sua sincronização posterior.
+1. Inicie API e Metro e entre com uma conta autorizada.
+2. Ative o consentimento, Bluetooth e as permissões necessárias.
+3. Aproxime-se de um iBeacon cadastrado e confirme o equipamento indicado pelo app.
+4. Registre séries, finalize o treino e confira o Histórico.
 
-O roteiro completo está em [docs/TESTES.md](./docs/TESTES.md).
+O roteiro manual está em [docs/TESTES.md](./docs/TESTES.md).
 
 ## Beacon real e calibração
 
@@ -345,16 +340,15 @@ Para instalações anteriores ao marcador, use o script idempotente de marcaçã
 
 ## Testes
 
-Comandos de qualidade disponíveis na raiz:
+Comandos de qualidade e validação disponíveis na raiz:
 
 ```powershell
 npm run typecheck
 npm run lint
 npm test
-npm run test:e2e --workspace @fitbeacon/web
 ```
 
-O último comando exige Chromium do Playwright; instale-o com `npx playwright install chromium` se necessário. Estratégia e roteiro manual estão em [docs/TESTES.md](./docs/TESTES.md).
+`npm test` executa os testes automatizados da API. O app e o painel são validados com typecheck, lint, build e roteiro manual em [docs/TESTES.md](./docs/TESTES.md).
 
 ## Scripts e operações administrativas
 

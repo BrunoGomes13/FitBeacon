@@ -90,7 +90,7 @@ Se o development client abre o launcher sem encontrar Metro, confirme que `npm r
 - Android 12+: confira Bluetooth Scan/Connect em permissões de app.
 - Android 11 ou anterior: confira localização precisa e serviço de localização ligado.
 - Se Bluetooth estiver desligado, ative-o e repita o diagnóstico.
-- Revise o estado/última leitura em Perfil > Diagnóstico; não presuma que a troca de provider ocorreu só por `EXPO_PUBLIC_BEACON_PROVIDER`.
+- Revise o estado e a última leitura em Perfil > Diagnóstico; use um iBeacon cadastrado e confirme as permissões e o consentimento.
 
 ## Outros guias
 

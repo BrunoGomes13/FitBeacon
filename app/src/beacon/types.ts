@@ -76,16 +76,13 @@ export type BeaconProviderState =
   | { status: 'scanning' }
   | { status: 'error'; message: string; code?: 'bluetooth-off' };
 
-export type MockScenario = 'approach' | 'exit' | 'vary' | 'switch';
-
 export interface BeaconProvider {
-  readonly kind: 'real' | 'mock';
+  readonly kind: 'real';
   start(
     onReading: (reading: BeaconReading) => void,
     onState: (state: BeaconProviderState) => void,
   ): Promise<void>;
   stop(): Promise<void>;
-  readonly simulate?: (scenario: MockScenario) => void;
 }
 
 export type BeaconPermissionStatus =

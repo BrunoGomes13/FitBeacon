@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { AppUser, Equipment, SessionSetInput } from '../api/schemas.ts';
 import { secureStateStorage } from './secureStorage.ts';
-import type { BeaconAdvertisement } from '../beacon/types.ts';
 import { pauseWorkoutClock, resumeWorkoutClock } from '../student/workoutClock.ts';
 
 export type ThemePreference = 'light' | 'dark';
@@ -30,8 +29,6 @@ type AppState = {
   themePreference: ThemePreference;
   trackingConsent: boolean;
   developerMode: boolean;
-  useMockBeacons: boolean;
-  mockBeacon: BeaconAdvertisement | null;
   activeWorkout: ActiveWorkout | null;
   detectedEquipment: Equipment | null;
   profilePhotoUri: string | null;
@@ -47,8 +44,6 @@ type AppState = {
   setThemePreference: (preference: ThemePreference) => void;
   setTrackingConsent: (consent: boolean, user?: AppUser) => void;
   setDeveloperMode: (enabled: boolean) => void;
-  setUseMockBeacons: (enabled: boolean) => void;
-  setMockBeacon: (beacon: BeaconAdvertisement) => void;
   startWorkout: (workout: ActiveWorkout) => void;
   setDetectedEquipment: (equipment: Equipment | null) => void;
   setProfilePhotoUri: (uri: string | null) => void;
@@ -74,8 +69,6 @@ export const useAppStore = create<AppState>()(
       themePreference: 'light',
       trackingConsent: false,
       developerMode: false,
-      useMockBeacons: true,
-      mockBeacon: null,
       activeWorkout: null,
       detectedEquipment: null,
       profilePhotoUri: null,
@@ -107,8 +100,6 @@ export const useAppStore = create<AppState>()(
           user: user ?? (state.user ? { ...state.user, consentTracking: trackingConsent } : null),
         })),
       setDeveloperMode: (developerMode) => set({ developerMode }),
-      setUseMockBeacons: (useMockBeacons) => set({ useMockBeacons }),
-      setMockBeacon: (mockBeacon) => set({ mockBeacon }),
       startWorkout: (activeWorkout) => set({ activeWorkout }),
       setDetectedEquipment: (detectedEquipment) => set({ detectedEquipment }),
       setProfilePhotoUri: (profilePhotoUri) => set({ profilePhotoUri }),
@@ -170,11 +161,16 @@ export const useAppStore = create<AppState>()(
         trackingConsent: state.trackingConsent,
         profilePhotoUri: state.profilePhotoUri,
         developerMode: state.developerMode,
-        useMockBeacons: state.useMockBeacons,
-        mockBeacon: state.mockBeacon,
       }),
       merge: (persistedState, currentState) => {
-        const persisted = (persistedState ?? {}) as Partial<AppState>;
+        const persisted = {
+          ...((persistedState ?? {}) as Record<string, unknown>),
+        } as Partial<AppState> & {
+          useMockBeacons?: unknown;
+          mockBeacon?: unknown;
+        };
+        delete persisted.useMockBeacons;
+        delete persisted.mockBeacon;
         return {
           ...currentState,
           ...persisted,

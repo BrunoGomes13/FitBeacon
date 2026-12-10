@@ -8,6 +8,7 @@ import {
 } from 'react';
 import {
   themeStorageKey,
+  type ThemeMode,
   type ThemePreference,
 } from './theme';
 

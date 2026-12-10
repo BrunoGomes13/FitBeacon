@@ -12,7 +12,6 @@ import {
 import { createBeaconMachine } from '../src/beacon/createBeaconMachine';
 import { fetchGymEquipment } from '../src/api/services';
 import { DEFAULT_BEACON_THRESHOLDS } from '../src/beacon/config';
-import { MockBeaconProvider } from '../src/beacon/MockBeaconProvider';
 import { RealBeaconProvider } from '../src/beacon/RealBeaconProvider';
 import {
   openAppSettings,
@@ -25,11 +24,8 @@ import type {
   BeaconProvider,
   BeaconProviderState,
   BeaconSnapshot,
-  MockScenario,
 } from '../src/beacon/types';
 import { useTheme } from '../src/theme/ThemeProvider';
-
-type ProviderMode = 'mock' | 'real';
 
 const initialSnapshot: BeaconSnapshot = {
   activeBeaconKey: null,
@@ -39,13 +35,6 @@ const initialSnapshot: BeaconSnapshot = {
   events: [],
   completedSessions: [],
 };
-
-const scenarios: ReadonlyArray<{ label: string; value: MockScenario }> = [
-  { label: 'Aproximar', value: 'approach' },
-  { label: 'Afastar', value: 'exit' },
-  { label: 'Variação', value: 'vary' },
-  { label: 'Trocar aparelho', value: 'switch' },
-];
 
 function messageFromEvents(events: BeaconEvent[]): string | null {
   const zoneEvent = events.find(
@@ -82,10 +71,6 @@ export default function BeaconDiagnosticsScreen() {
   const theme = useTheme();
   const router = useRouter();
   const machineRef = useRef(createBeaconMachine());
-  const providerRef = useRef<BeaconProvider | null>(null);
-  const [providerMode, setProviderMode] = useState<ProviderMode>(
-    process.env.EXPO_PUBLIC_BEACON_PROVIDER === 'real' ? 'real' : 'mock',
-  );
   const [providerStateEntry, setProviderStateEntry] = useState<{
     key: string;
     value: BeaconProviderState;
@@ -113,7 +98,7 @@ export default function BeaconDiagnosticsScreen() {
     value: string | null;
   }>({ key: '', value: null });
   const [showInfo, setShowInfo] = useState(false);
-  const attemptKey = `${providerMode}:${anyUuid ? 'any' : 'gym'}:${retryCount}`;
+  const attemptKey = `${anyUuid ? 'any' : 'gym'}:${retryCount}`;
   const attemptKeyRef = useRef(attemptKey);
   const providerState =
     providerStateEntry.key === attemptKey
@@ -156,56 +141,49 @@ export default function BeaconDiagnosticsScreen() {
 
     const start = async (): Promise<void> => {
       try {
-        if (providerMode === 'real') {
-          const permissionResult = await requestBeaconPermissions();
+        const permissionResult = await requestBeaconPermissions();
 
-          if (cancelled) {
-            return;
-          }
-
-          setPermissionEntry({ key: attemptKey, value: permissionResult });
-
-          if (permissionResult.status !== 'granted') {
-            onProviderState({
-              status: 'error',
-              message:
-                permissionResult.message ??
-                'As permissões necessárias não foram concedidas.',
-            });
-            return;
-          }
-
-          if (
-            Platform.OS === 'android' &&
-            permissionResult.locationServicesEnabled === false
-          ) {
-            onProviderState({
-              status: 'error',
-              message:
-                permissionResult.message ??
-                'Ative os serviços de localização do Android para buscar beacons.',
-            });
-            return;
-          }
+        if (cancelled) {
+          return;
         }
 
-        if (providerMode === 'mock') {
-          provider = new MockBeaconProvider();
-        } else {
-          let catalogBeacons: readonly { uuid: string; major: number; minor: number }[] | undefined;
-          if (!anyUuid) {
-            void fetchGymEquipment()
-              .then((equipments) => {
-                catalogBeacons = equipments.map(({ beacon }) => beacon);
-              })
-              .catch(() => undefined);
-          }
-          provider = new RealBeaconProvider({
-            expectedUuid: anyUuid ? null : undefined,
-            knownBeacons: () => catalogBeacons,
+        setPermissionEntry({ key: attemptKey, value: permissionResult });
+
+        if (permissionResult.status !== 'granted') {
+          onProviderState({
+            status: 'error',
+            message:
+              permissionResult.message ??
+              'As permissões necessárias não foram concedidas.',
           });
+          return;
         }
-        providerRef.current = provider;
+
+        if (
+          Platform.OS === 'android' &&
+          permissionResult.locationServicesEnabled === false
+        ) {
+          onProviderState({
+            status: 'error',
+            message:
+              permissionResult.message ??
+              'Ative os serviços de localização do Android para buscar beacons.',
+          });
+          return;
+        }
+
+        let catalogBeacons: readonly { uuid: string; major: number; minor: number }[] | undefined;
+        if (!anyUuid) {
+          void fetchGymEquipment()
+            .then((equipments) => {
+              catalogBeacons = equipments.map(({ beacon }) => beacon);
+            })
+            .catch(() => undefined);
+        }
+        provider = new RealBeaconProvider({
+          expectedUuid: anyUuid ? null : undefined,
+          knownBeacons: () => catalogBeacons,
+        });
 
         await provider.start((reading) => {
           if (cancelled) {
@@ -238,7 +216,6 @@ export default function BeaconDiagnosticsScreen() {
 
     return () => {
       cancelled = true;
-      providerRef.current = null;
 
       if (provider) {
         void provider.stop().catch((error: unknown) => {
@@ -249,7 +226,7 @@ export default function BeaconDiagnosticsScreen() {
         });
       }
     };
-  }, [anyUuid, attemptKey, providerMode, retryCount]);
+  }, [anyUuid, attemptKey, retryCount]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -282,14 +259,6 @@ export default function BeaconDiagnosticsScreen() {
 
     return () => clearTimeout(timer);
   }, [attemptKey, toastMessage]);
-
-  const changeMode = (mode: ProviderMode): void => {
-    if (providerMode !== mode) {
-      setProviderMode(mode);
-    } else {
-      setRetryCount((current) => current + 1);
-    }
-  };
 
   const statusText =
     providerState.status === 'scanning'
@@ -361,30 +330,16 @@ export default function BeaconDiagnosticsScreen() {
               lineHeight: theme.typography.lineHeight.lg,
             }}
           >
-            Origem dos sinais
+            Busca Bluetooth
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }}>
-            <Button
-              accessibilityLabel="Usar beacons simulados"
-              label="Mock"
-              onPress={() => changeMode('mock')}
-              variant={providerMode === 'mock' ? 'primary' : 'secondary'}
-            />
-            <Button
-              accessibilityLabel="Usar Bluetooth real"
-              label="Bluetooth real"
-              onPress={() => changeMode('real')}
-              variant={providerMode === 'real' ? 'primary' : 'secondary'}
-            />
-          </View>
-          {providerMode === 'real' ? (
             <Button
               accessibilityLabel="Alternar entre mostrar só o UUID da academia ou iBeacons de qualquer UUID"
               label={anyUuid ? 'Mostrando iBeacons de qualquer UUID' : 'Mostrar iBeacons de qualquer UUID'}
               onPress={() => setAnyUuid((current) => !current)}
               variant={anyUuid ? 'primary' : 'secondary'}
             />
-          ) : null}
+          </View>
           <Text
             style={{
               color: theme.colors.secondary,
@@ -396,34 +351,6 @@ export default function BeaconDiagnosticsScreen() {
             Estado: {statusText}
           </Text>
         </Card>
-
-        {providerMode === 'mock' ? (
-          <Card>
-            <Text
-              style={{
-                color: theme.colors.text,
-                fontFamily: theme.typography.fontFamily.semiBold,
-                fontSize: theme.typography.fontSize.lg,
-                lineHeight: theme.typography.lineHeight.lg,
-              }}
-            >
-              Simulações
-            </Text>
-            <View
-              style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }}
-            >
-              {scenarios.map((scenario) => (
-                <Button
-                  accessibilityLabel={`Simular ${scenario.label.toLowerCase()}`}
-                  key={scenario.value}
-                  label={scenario.label}
-                  onPress={() => providerRef.current?.simulate?.(scenario.value)}
-                  variant="secondary"
-                />
-              ))}
-            </View>
-          </Card>
-        ) : null}
 
         {isLoading ? <Skeleton lines={3} /> : null}
 

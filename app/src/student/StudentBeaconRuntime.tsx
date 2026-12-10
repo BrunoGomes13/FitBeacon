@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { usePathname, useRouter } from 'expo-router';
+import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useQueryClient } from '@tanstack/react-query';
 import { AppState, Platform, Text, View } from 'react-native';
@@ -21,9 +21,7 @@ import type {
   BeaconIdentity,
   BeaconProvider,
   BeaconSnapshot,
-  MockScenario,
 } from '../beacon/types';
-import { DEFAULT_BEACON_THRESHOLDS } from '../beacon/BeaconStateMachine';
 import { createBeaconMachine } from '../beacon/createBeaconMachine';
 import { equipmentThresholds } from '../beacon/equipmentThresholds';
 import { RealBeaconProvider } from '../beacon/RealBeaconProvider';
@@ -65,12 +63,8 @@ export type StudentBeaconState = {
   status: RuntimeStatus;
   message: string | null;
   snapshot: BeaconSnapshot;
-  isMock: boolean;
-  canSimulateExit: boolean;
-  simulate: (scenario: MockScenario) => void;
   finishSession: () => Promise<void>;
   startWorkout: (equipment: Equipment, exerciseId: string) => Promise<void>;
-  forceEndSession: () => void;
   checkpointWorkout: () => Promise<void>;
   retryFinish: () => Promise<void>;
   lastWorkoutConclusion: WorkoutConclusionDiagnostic | null;
@@ -132,19 +126,18 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useGlobalSearchParams<{ autoOpenedFromHome?: string }>();
   const queryClientFromProvider = useQueryClient();
   const user = useAppStore((state) => state.user);
   const hasHydrated = useAppStore((state) => state.hasHydrated);
   const trackingConsent = useAppStore((state) => state.trackingConsent);
   const detectedEquipment = useAppStore((state) => state.detectedEquipment);
   const { outbox, sync: syncOutbox } = useSessionOutbox(user?.id);
-  const isMock = false;
   const [status, setStatus] = useState<RuntimeStatus>('idle');
   const [message, setMessage] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState(emptySnapshot);
   const [sessionFeedback, setSessionFeedback] = useState<SessionFeedback | null>(null);
   const [dismissedEquipmentId, setDismissedEquipmentId] = useState<string | null>(null);
-  const [exitSimulated, setExitSimulated] = useState(false);
   const [lastWorkoutConclusion, setLastWorkoutConclusion] =
     useState<WorkoutConclusionDiagnostic | null>(null);
   const providerRef = useRef<BeaconProvider | null>(null);
@@ -179,14 +172,10 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
       status !== 'bluetooth-off' &&
       shouldShowNearbyEquipmentPrompt(
         pathname,
-        autoOpenedEquipmentIdRef.current === detectedEquipment?._id,
+        searchParams.autoOpenedFromHome === '1',
       ) &&
       detectedEquipment._id !== dismissedEquipmentId,
   );
-
-  useEffect(() => {
-    if (!detectedEquipment) setDismissedEquipmentId(null);
-  }, [detectedEquipment]);
 
   useEffect(() => {
     if (!detectedEquipment) {
@@ -207,7 +196,7 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
 
     autoOpenedEquipmentIdRef.current = detectedEquipment._id;
     if (!useAppStore.getState().activeWorkout) {
-      router.push(getDetectedEquipmentRoute(detectedEquipment));
+      router.push(`${getDetectedEquipmentRoute(detectedEquipment)}&autoOpenedFromHome=1`);
     }
   }, [detectedEquipment, hasHydrated, pathname, router, status, trackingConsent, user]);
 
@@ -309,7 +298,10 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
       ? new WorkoutCompletionService({
           drafts,
           outbox,
-          send: recordTrainingSession,
+          send: async (payload) => {
+            await recordTrainingSession(payload);
+            await queryClientFromProvider.invalidateQueries({ queryKey: ['sessions'] });
+          },
         })
       : null;
     draftRepositoryRef.current = drafts;
@@ -387,6 +379,9 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
       ): void => {
         if (cancelled) return;
 
+        if (useAppStore.getState().detectedEquipment?._id !== equipment?._id) {
+          setDismissedEquipmentId(null);
+        }
         useAppStore.getState().setDetectedEquipment(equipment);
       };
       const cached = equipmentByKey.current.get(beacon.key);
@@ -528,12 +523,11 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
               ? 'Treino encerrado e salvo com sucesso.'
               : completion.message,
         });
-        try {
-          setLastWorkoutConclusion(await drafts.loadDiagnostic());
-        } catch (error) {
-          console.error('Não foi possível carregar o diagnóstico da conclusão.', error);
-        }
-        void queryClientFromProvider.invalidateQueries({ queryKey: ['sessions'] });
+        void drafts.loadDiagnostic()
+          .then(setLastWorkoutConclusion)
+          .catch((error: unknown) => {
+            console.error('Não foi possível carregar o diagnóstico da conclusão.', error);
+          });
       });
       if (result === false) return Promise.resolve();
 
@@ -625,7 +619,6 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
             beacon: event.beacon,
           };
           sessionByKey.current.set(event.beacon.key, meta);
-          setExitSimulated(false);
         } else if (event.type === 'zone-enter') {
           if (Platform.OS !== 'web') {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
@@ -647,13 +640,11 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
             continue;
           }
 
-          setExitSimulated(true);
           void concludeMeta(meta, event.session.endedAt).catch(() => undefined);
         } else if (event.type === 'session-discarded') {
           const session = sessionByKey.current.get(event.session.beacon.key);
 
           if (session) {
-            setExitSimulated(true);
             void concludeMeta(session, event.session.endedAt).catch(() => undefined);
           }
         } else if (event.type === 'zone-exit') {
@@ -945,47 +936,6 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
       status: !hasHydrated || !user ? 'idle' : status === 'idle' ? 'loading' : status,
       message: !hasHydrated || !user ? null : message,
       snapshot: !hasHydrated || !user ? emptySnapshot : snapshot,
-      isMock,
-      simulate: (scenario) => {
-        if (scenario === 'exit' && isMock) {
-          const current = machineRef.current.getSnapshot();
-          const activeBeacon = current.nearby.find(
-            (beacon) => beacon.key === current.activeBeaconKey,
-          );
-          if (!activeBeacon || exitSimulated) return;
-
-          setExitSimulated(true);
-          try {
-            providerRef.current?.simulate?.('exit');
-          } catch (error) {
-            setExitSimulated(false);
-            setMessage(errorMessage(error));
-            return;
-          }
-          const countdownUntil =
-            activeBeacon.observedAt + DEFAULT_BEACON_THRESHOLDS.noSignalTimeoutMs;
-          const remaining = Math.max(
-            0,
-            Math.ceil((countdownUntil - Date.now()) / 1_000),
-          );
-          setSessionFeedback({
-            tone: 'info',
-            countdownUntil,
-            message: `Sinal perdido, encerrando em ${remaining}s.`,
-          });
-          return;
-        }
-
-        if (scenario === 'approach') {
-          setExitSimulated(false);
-        }
-
-        try {
-          providerRef.current?.simulate?.(scenario);
-        } catch (error) {
-          setMessage(errorMessage(error));
-        }
-      },
       finishSession: () => {
         const activeWorkout = useAppStore.getState().activeWorkout;
         if (activeWorkout?.origin === 'manual') {
@@ -995,13 +945,11 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
           return finishActiveWorkoutRef.current();
         }
 
-        setExitSimulated(true);
         const now = Date.now();
         try {
           processEventsRef.current(machineRef.current.reset(now));
           setSnapshot(machineRef.current.getSnapshot());
           syncTickerRef.current();
-          if (isMock) providerRef.current?.simulate?.('exit');
           const activeWorkout = useAppStore.getState().activeWorkout;
           const meta = activeWorkout
             ? [...sessionByKey.current.values()].find(
@@ -1018,25 +966,6 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
       },
       startWorkout: (equipment, exerciseId) =>
         startWorkoutRef.current(equipment, exerciseId),
-      forceEndSession: () => {
-        if (!isMock) {
-          return;
-        }
-
-        if (!machineRef.current.getSnapshot().activeBeaconKey) {
-          return;
-        }
-
-        setExitSimulated(true);
-        try {
-          processEventsRef.current(machineRef.current.reset(Date.now()));
-          setSnapshot(machineRef.current.getSnapshot());
-          syncTickerRef.current();
-          providerRef.current?.simulate?.('exit');
-        } catch (error) {
-          setMessage(errorMessage(error));
-        }
-      },
       checkpointWorkout: async () => {
         try {
           await checkpointWorkoutRef.current();
@@ -1052,14 +981,11 @@ export function StudentBeaconRuntime({ children }: { children: ReactNode }) {
       },
       retryFinish: () => retryFinishRef.current(),
       lastWorkoutConclusion,
-      canSimulateExit: snapshot.activeBeaconKey !== null && !exitSimulated,
       sessionFeedback,
     }),
     [
       hasHydrated,
-      exitSimulated,
       lastWorkoutConclusion,
-      isMock,
       message,
       snapshot,
       sessionFeedback,

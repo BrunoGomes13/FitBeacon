@@ -256,7 +256,35 @@ export class WorkoutCompletionService {
       throw new WorkoutLocalSaveError(reason, error);
     }
 
-    await this.drafts.remove(draft.ownerId);
+    void this.syncQueuedSession(draft).catch((error: unknown) => {
+      console.error('Falha ao sincronizar o treino em segundo plano.', {
+        name: error instanceof Error ? error.name : 'UnknownError',
+        message: safeDiagnosticMessage(
+          error instanceof Error ? error.message : 'Erro desconhecido.',
+        ),
+      });
+    });
+
+    return {
+      status: 'pending',
+      payload,
+      message: 'Treino finalizado e salvo neste aparelho.',
+    };
+  }
+
+  private async syncQueuedSession(
+    draft: WorkoutDraftInput,
+  ): Promise<void> {
+    try {
+      await this.drafts.remove(draft.ownerId);
+    } catch (error) {
+      console.error('Não foi possível remover o rascunho após salvar na fila local.', {
+        name: error instanceof Error ? error.name : 'UnknownError',
+        message: safeDiagnosticMessage(
+          error instanceof Error ? error.message : 'Erro desconhecido.',
+        ),
+      });
+    }
 
     let syncFailure: unknown = null;
     try {
@@ -304,17 +332,6 @@ export class WorkoutCompletionService {
           updatedAt: this.now(),
           };
     await this.recordDiagnostic(diagnostic);
-
-    if (failed || syncFailure || pending) {
-      return {
-        status: 'pending',
-        payload,
-        message: failed
-          ? `Treino salvo no aparelho, envio não concluído: ${failed.reason}`
-          : 'Treino salvo no aparelho, será enviado quando houver conexão.',
-      };
-    }
-    return { status: 'saved', payload, message: 'Treino salvo.' };
   }
 
   private async recordDiagnostic(value: WorkoutConclusionDiagnostic): Promise<void> {

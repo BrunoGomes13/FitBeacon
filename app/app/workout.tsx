@@ -59,6 +59,7 @@ export default function WorkoutScreen() {
   const [restSeconds, setRestSeconds] = useState<number | null>(null);
   const [localSaveFailed, setLocalSaveFailed] = useState(false);
   const [finishSaveFailed, setFinishSaveFailed] = useState(false);
+  const [isFinishing, setIsFinishing] = useState(false);
   const routeEquipmentId = typeof params.equipmentId === 'string' ? params.equipmentId : null;
   const routeExerciseId = typeof params.exerciseId === 'string' ? params.exerciseId : null;
   const routeExercise =
@@ -167,6 +168,8 @@ export default function WorkoutScreen() {
   });
 
   const finishWorkout = async (): Promise<void> => {
+    if (isFinishing) return;
+    setIsFinishing(true);
     try {
       await beacon.finishSession();
       setLocalSaveFailed(false);
@@ -174,6 +177,7 @@ export default function WorkoutScreen() {
     } catch {
       setLocalSaveFailed(true);
       setFinishSaveFailed(true);
+      setIsFinishing(false);
     }
   };
 
@@ -523,14 +527,16 @@ export default function WorkoutScreen() {
           ) : (
             <Button
               accessibilityLabel="Finalizar treino e voltar ao início"
-              label="Finalizar treino"
+              label={isFinishing ? 'Finalizando treino' : 'Finalizar treino'}
+              loading={isFinishing}
               onPress={() => void finishWorkout()}
             />
           )}
           {!isLastExercise ? (
             <Button
               accessibilityLabel="Finalizar treino e voltar ao início"
-              label="Finalizar treino"
+              label={isFinishing ? 'Finalizando treino' : 'Finalizar treino'}
+              loading={isFinishing}
               onPress={() => void finishWorkout()}
               variant="secondary"
             />

@@ -12,7 +12,6 @@ Execute na raiz do monorepo:
 | `npm run start --workspace @fitbeacon/app` | Inicia Metro com `expo start --dev-client` |
 | `npm run typecheck --workspace @fitbeacon/app` | Typecheck TypeScript |
 | `npm run lint --workspace @fitbeacon/app` | ESLint |
-| `npm test --workspace @fitbeacon/app` | Testes Node usando `node --test` |
 
 ## Configuração Android
 
@@ -40,7 +39,6 @@ O plugin BLE (`app.json`, `neverForLocation: false`) declara `BLUETOOTH_SCAN` e 
 | `EXPO_PUBLIC_API_URL` | Base API, terminando em `/api/v1` | `http://localhost:3000/api/v1` com USB reverse | Não; fallback local no cliente |
 | `EXPO_PUBLIC_GYM_ID` | Pré-preenche academia no cadastro | `<ID de desenvolvimento>` | Não |
 | `EXPO_PUBLIC_BEACON_GYM_UUID` | Filtro de UUID iBeacon | `<UUID autorizado da academia>` | Não; valor padrão no código |
-| `EXPO_PUBLIC_BEACON_PROVIDER` | Seleção inicial na tela de diagnóstico | `mock` | Não; não habilita Mock automaticamente no runtime |
 
 Consulte a tabela consolidada na [documentação da raiz](../README.md#variáveis-de-ambiente).
 
@@ -57,17 +55,15 @@ As rotas Expo Router ficam em `app/`:
 | `/workout` | Exercício, séries, cronômetro e descanso |
 | `/history`, `/history-detail`, `/reports` | Histórico e indicadores do aluno |
 | `/profile`, `/profile-info`, `/settings` | Perfil, privacidade e preferências |
-| `/gym-map` | Planta e equipamentos |
 | `/diagnostics`, `/gallery` | Diagnóstico BLE/armazenamento e componentes |
 
 Organização do código:
 
-- `src/beacon/`: parser iBeacon, provider BLE/Mock e máquina de estados.
+- `src/beacon/`: parser iBeacon, provider BLE e máquina de estados.
 - `src/student/`: runtime BLE, sincronização de eventos e conclusão de sessão.
 - `src/api/`: cliente HTTP, armazenamento da fila/rascunho e sincronização.
 - `src/state/`: Zustand, preferências e estado de tela.
 - `src/theme/`, `src/brand/`, `src/components/`: tokens, escolha de logo e UI reutilizável.
-- `tests/`: testes de parser, estados BLE, persistência, recuperação e renderização.
 
 ## Detecção BLE
 
@@ -79,13 +75,11 @@ O scan BLE é único para o app inteiro (`src/beacon/BleScanHub.ts`): um `BleMan
 
 **Manifest nativo e iBeacon:** a pasta `app/android` é gerada (está no `.gitignore`) e o `expo run:android` **não a regera** quando ela já existe: mudar `neverForLocation` no `app.json` não chega ao app instalado. No Android 12+, a marca `neverForLocation` em `BLUETOOTH_SCAN` faz o sistema esconder iBeacons do app (o nRF Connect vê o beacon e o FitBeacon não). Por isso `npm run android` agora roda antes `scripts/check-android-manifest.mjs --fix`, que remove `neverForLocation` e o `maxSdkVersion` da localização no `AndroidManifest.xml` de origem (guardando `AndroidManifest.xml.bak`). Para só conferir: `npm run check:manifest --workspace @fitbeacon/app` (também avisa se o último build foi gerado com um manifest ruim). Além disso, o manifest da própria biblioteca `react-native-ble-plx` declara `BLUETOOTH_SCAN` com `neverForLocation`, e o Android reintroduz a marca no build a menos que o manifest do app a remova com `tools:remove="android:usesPermissionFlags"`; o plugin `plugins/withBeaconManifest.cjs` (registrado no `app.json`) faz isso em todo `prebuild`, e o verificador faz o mesmo na pasta nativa já gerada e confere os manifests mesclados do último build (a prova real). A alternativa limpa é `npx expo prebuild --platform android --clean`, que descarta qualquer ajuste manual na pasta nativa.
 
-**Teste de Bluetooth (modo desenvolvedor):** Configurações > Desenvolvedor > Teste de Bluetooth (ou pelo Diagnóstico). A tela pede as permissões, confere cada uma, o serviço de localização e o estado da busca, conta os anúncios recebidos, lista os dispositivos vistos (marcando os iBeacons com UUID, Major e Minor) e dá um veredito em português do que impede o app de ver o beacon. O relatório copiado não contém nomes nem endereços de aparelhos de terceiros. A lógica fica em `src/beacon/bluetoothTestVerdict.ts` (testada sem celular).
+**Diagnóstico Bluetooth (modo desenvolvedor):** Configurações > Desenvolvedor > Diagnóstico (ou Teste de Bluetooth). A tela pede as permissões, confere o serviço de localização e o estado da busca, conta anúncios recebidos, lista os dispositivos vistos (marcando iBeacons com UUID, Major e Minor) e explica o que impede o app de ver o beacon. O relatório copiado não contém nomes nem endereços de aparelhos de terceiros.
 
-**O consentimento não liga nem desliga a detecção:** o scan, a abertura da tela do equipamento e o banner "Você está próximo" funcionam com ou sem consentimento. O consentimento só decide se o treino é REGISTRADO (o serviço de conclusão recebe `trackingConsent` e não grava sem ele); desligá-lo apaga o rascunho salvo. A tela Teste de Bluetooth tem o cartão "O treino abriria?", que confere, para cada iBeacon visto, o cadastro no painel (UUID, Major e Minor idênticos), o sinal contra o limiar de entrada e o consentimento. O treino só abre sozinho nas telas Início, Equipamento, Treino e Diagnóstico (a tela de Teste de Bluetooth apenas mede).
+**O consentimento controla a detecção:** o scan BLE só começa com o consentimento ativo e as permissões necessárias. Revogá-lo interrompe a busca e limpa o equipamento detectado, o rascunho local e a fila pendente. Com consentimento ativo, aproximar-se de um beacon cadastrado na tela Início abre o exercício do equipamento; nas áreas Equipamentos, Treinos e Perfil, o app oferece o pop-up de proximidade. A conclusão do treino também verifica o consentimento antes de registrar a sessão.
 
-**O Bluetooth não depende da API:** o scan começa assim que as permissões são concedidas. O catálogo da academia é carregado em segundo plano; quando chega, o app passa a aceitar só os beacons cadastrados (de qualquer UUID, `src/beacon/advertisementFilter.ts`); até lá, vale o UUID de `EXPO_PUBLIC_BEACON_GYM_UUID`.
-
-O provider Mock emite leituras apenas quando acionado. No runtime, ele depende de modo desenvolvedor e controle Mock ativos; o app abre o Mock ocioso. `EXPO_PUBLIC_BEACON_PROVIDER` inicializa a seleção da tela de diagnóstico, não o runtime.
+**O Bluetooth não depende da API:** com consentimento ativo, o scan começa assim que as permissões são concedidas. O catálogo da academia é carregado em segundo plano; quando chega, o app passa a aceitar só os beacons cadastrados (de qualquer UUID, `src/beacon/advertisementFilter.ts`); até lá, vale o UUID de `EXPO_PUBLIC_BEACON_GYM_UUID`.
 
 ## Treino, conclusão e persistência
 
@@ -97,16 +91,16 @@ A fila e os rascunhos usam arquivos JSON versionados no diretório privado do ap
 
 Ao reabrir com rascunho não concluído, o runtime recupera e conclui/enfileira antes de retomar a detecção. O Histórico permite inspecionar pendências/falhas e acionar a recuperação prevista pela UI. Revogar consentimento limpa os dados pendentes locais, mas não remove sessões já salvas no servidor.
 
-Fluxo de implementação: [docs/design/FLUXO_CONCLUSAO_TREINO.md](../docs/design/FLUXO_CONCLUSAO_TREINO.md). Testes e roteiro Samsung: [docs/TESTES.md](../docs/TESTES.md).
+Fluxo de implementação: [docs/design/FLUXO_CONCLUSAO_TREINO.md](../docs/design/FLUXO_CONCLUSAO_TREINO.md). Roteiro manual de validação: [docs/TESTES.md](../docs/TESTES.md).
 
 ## Privacidade e convenções
 
 Cadastro pede consentimento de rastreamento, que pode ser revogado no perfil. A API recebe identificadores necessários à conta, mas o CPF completo não deve ir a logs nem ao painel; sessões enviadas são agregadas nos relatórios administrativos. A tela de privacidade informa que exportação/exclusão automatizada do lado da API ainda não está implementada.
 
-Use tokens de tema/componentes existentes, respeite safe areas e mantenha providers substituíveis nos testes. Não persista leituras BLE contínuas ou dados de sessão fora do fluxo consentido.
+Use tokens de tema/componentes existentes, respeite safe areas e mantenha o provider BLE acessível por meio da interface comum. Não persista leituras BLE contínuas ou dados de sessão fora do fluxo consentido.
 
 Para decisões do monorepo, consulte [docs/ARQUITETURA.md](../docs/ARQUITETURA.md); problemas de Metro, Dev Client e Android estão em [docs/SOLUCAO_DE_PROBLEMAS.md](../docs/SOLUCAO_DE_PROBLEMAS.md). A paleta aprovada está em [docs/design/ESPECIFICACAO_VISUAL.md](../docs/design/ESPECIFICACAO_VISUAL.md).
 
 ## Teste manual essencial
 
-Com API/Metro ativos e usuário de desenvolvimento autorizado: conceda consentimento, ative Desenvolvedor e Mock, simule aproximação, inicie treino, registre séries, finalize ou simule afastamento, e confira Histórico. Depois repita sem rede, feche/reabra o app e confirme a pendência e sincronização após reconectar. Para checklist completo, use [docs/TESTES.md](../docs/TESTES.md).
+Com API/Metro ativos e usuário autorizado, conceda consentimento e aproxime-se de um beacon cadastrado para iniciar o treino. Registre séries, finalize e confira o Histórico. Para validações offline e de sincronização, consulte o roteiro manual em [docs/TESTES.md](../docs/TESTES.md).

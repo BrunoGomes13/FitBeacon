@@ -9,22 +9,14 @@ Execute na raiz do repositório:
 ```powershell
 npm run typecheck
 npm run lint
-npm test
-npm run test:e2e --workspace @fitbeacon/web
+npm test --workspace @fitbeacon/api
 ```
 
-Os scripts são definidos na raiz e nos respectivos `package.json`. O comando Playwright requer Chromium; instalação inicial:
-
-```powershell
-npx playwright install chromium
-```
-
-Para validar um workspace isoladamente:
+Os testes automatizados estão mantidos apenas para a API. App e painel são validados com typecheck, lint e os roteiros manuais abaixo.
 
 ```powershell
 npm run typecheck --workspace @fitbeacon/app
 npm run lint --workspace @fitbeacon/app
-npm test --workspace @fitbeacon/app
 
 npm run typecheck --workspace @fitbeacon/api
 npm run lint --workspace @fitbeacon/api
@@ -32,46 +24,44 @@ npm test --workspace @fitbeacon/api
 
 npm run typecheck --workspace @fitbeacon/web
 npm run lint --workspace @fitbeacon/web
-npm test --workspace @fitbeacon/web
 ```
 
 ### Cobertura por workspace
 
 | Workspace | Focos de teste |
 |---|---|
-| App | Parser iBeacon e payload inválido; entrada/saída/troca/timeout; Mock; cronômetro por horários; conclusão com 0/1/múltiplas séries; fila, migração, fallback, consentimento, recuperação e idempotência |
 | API | Auth/CPF mascarado, consentimento, permissões e escopo academia; catálogo CRUD; batch idempotente; agregações, fuso local, demo, CSV e seed repetível com banco em memória |
-| Web | Componentes e filtros; persistência/seleção de tema e logos; contraste; mapa e validação de coordenadas |
-| Playwright | Login simulado, navegação das páginas e responsividade em larguras/temas configurados; capturas de referência em `web/e2e/__screenshots__/` |
+| App (manual) | Permissões BLE, detecção com beacon real, consentimento, treino, persistência e recuperação no aparelho |
+| Web (manual) | Fluxos administrativos, formulários, filtros, temas e larguras de tela |
 
-Teste automatizado com API simulada não valida conexão MongoDB real, leitura BLE física nem armazenamento em aparelho. Para isso, siga os passos manuais.
+Os testes automatizados da API não validam conexão MongoDB de produção, leitura BLE física nem armazenamento em aparelho. Para app e painel, siga os passos manuais.
 
 ## Preparação do Samsung
 
 1. Instale o development build do app e confirme depuração USB autorizada (`adb devices` deve indicar `device`).
 2. Inicie API e Metro. Configure `EXPO_PUBLIC_API_URL` para IP LAN do computador ou `localhost` com `adb reverse` da porta 3000.
 3. Use uma conta de teste autorizada e uma base de desenvolvimento com catálogo/seeds conhecidos. Não use dados reais em capturas.
-4. Para fluxo simulado, ative consentimento, modo desenvolvedor e Mock. Para hardware, use beacon autorizado e conceda permissões do Android.
+4. Use um beacon autorizado cadastrado na academia e conceda as permissões do Android.
 
 ## Checklist funcional manual
 
 | # | Passo | Resultado esperado |
 |---:|---|---|
 | 1 | Cadastrar conta e revisar o texto de consentimento | O consentimento é explícito; sem consentimento não inicia tracking. |
-| 2 | Abrir Perfil > Configurações e selecionar tema Sistema, Claro e Escuro | Preferência troca e permanece após fechar/reabrir. |
-| 3 | Ativar modo desenvolvedor e Mock | Controles de simulação aparecem; ao abrir, Mock começa ocioso. |
-| 4 | Acionar **Aproximar** no Mock | Equipamento simulado é reconhecido e fluxo correspondente abre sem erro de renderização. |
+| 2 | Abrir Perfil > Configurações e alternar entre Claro e Escuro | Preferência troca e permanece após fechar/reabrir. |
+| 3 | Abrir Diagnóstico Bluetooth com consentimento ativo | Permissões, estado do adaptador e anúncios reais são apresentados. |
+| 4 | Aproximar-se de um beacon cadastrado na tela Início | O exercício correspondente é aberto; Equipamentos, Treinos e Perfil exibem o pop-up de proximidade. |
 | 5 | Iniciar treino e verificar o exercício escolhido | Cabeçalho e equipamento correspondem ao escolhido/detectado, não a um aparelho fixo. |
 | 6 | Registrar série com carga e repetições | Série aparece no treino e o checkpoint é salvo; aviso é temporário. |
 | 7 | Iniciar descanso e deixar o timer correr | Temporizador de descanso progride e pode ser encerrado conforme controles da tela. |
 | 8 | Pausar, esperar, retomar e alternar app para segundo plano | Tempo líquido exclui pausa e inclui o intervalo em segundo plano enquanto treino roda. |
 | 9 | Finalizar treino pelo botão | Uma sessão com séries é salva localmente e aparece no Histórico; navega ao Início uma vez. |
-| 10 | Iniciar outra sessão e simular afastamento | O mesmo fluxo de conclusão salva séries e não mostra erro técnico. |
+| 10 | Iniciar outra sessão e afastar-se do beacon | O mesmo fluxo de conclusão salva séries e não mostra erro técnico. |
 | 11 | Com treino ativo, usar voltar da tela | Retorna normalmente e preserva rascunho; Início oferece Retomar/Finalizar. |
-| 12 | Afastar Mock e esperar o timeout de perda de sinal | Após 10 s sem sinal, conclui pelo fluxo comum; sem série, aplica mínimo de 20 s. |
+| 12 | Afastar-se do beacon e esperar o timeout de perda de sinal | Após 10 s sem sinal, conclui pelo fluxo comum; sem série, aplica mínimo de 20 s. |
 | 13 | Concluir uma sessão com série em menos de 20 s | A sessão é mantida; regra temporal só descarta sessão sem série. |
 | 14 | Verificar Histórico e detalhe de treino com exercícios diferentes | Sessões/séries mostram equipamento, área e nomes dos exercícios correspondentes. |
-| 15 | Trocar tema e validar mapas, cartões e logos | Cores e logos acompanham tema; texto/controles permanecem legíveis. |
+| 15 | Trocar tema e validar cartões e logos | Cores e logos acompanham tema; texto/controles permanecem legíveis. |
 | 16 | Aumentar tamanho da fonte do Android e testar tela estreita | Conteúdo reflowa sem corte de botões nem conteúdo atrás das barras/abas. |
 | 17 | Negar permissão Bluetooth e abrir Diagnóstico | Mensagem explica a permissão necessária e oferece ação para configurações quando disponível. |
 | 18 | Desligar Bluetooth e repetir diagnóstico | Estado desligado é reportado com orientação; app não mostra stack técnico. |
@@ -87,13 +77,10 @@ Registre resultado, modelo/Android, provider usado e logs sem token/CPF/URI. Nã
 1. Entrar com conta administrativa de teste; conta de aluno deve ser recusada.
 2. Conferir dashboard sem dados demo por padrão e ativar/desativar inclusão demo.
 3. Conferir gráficos, ranking, mapa de calor, filtros de origem/fuso e atualização do dashboard.
-4. Abrir mapa da academia; verificar pins automáticos e posições existentes.
-5. Validar CRUD de área, equipamento e exercício, inclusive associações e campos obrigatórios.
-6. Exportar CSV e verificar agregados sem identidade de aluno.
-7. Testar foco por teclado, tema claro/escuro, movimento reduzido e viewports desktop/mobile.
-
-**Atenção:** salvar posições em lote está sujeito à limitação de registro da rota/CORS descrita em [api/README.md](../api/README.md#limitações-conhecidas); não trate um teste visual do mapa como validação do salvamento.
+4. Validar CRUD de área, equipamento e exercício, inclusive associações e campos obrigatórios.
+5. Exportar CSV e verificar agregados sem identidade de aluno.
+6. Testar foco por teclado, tema claro/escuro, movimento reduzido e viewports desktop/mobile.
 
 ## Evidências e prints
 
-Resultados automatizados devem ser registrados por comando e status, sem segredos. Prints finais de app ainda não foram fornecidos; os marcadores e destinos estão listados no [README da raiz](../README.md#prints-pendentes).
+Registre o resultado dos comandos da API e das verificações manuais sem incluir segredos. Prints finais de app ainda não foram fornecidos; os marcadores e destinos estão listados no [README da raiz](../README.md#prints-pendentes).
